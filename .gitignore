@@ -51,3 +51,6 @@ local/secrets-original/
 **/.nyc_output/
 *.tsbuildinfo
 components.d.ts
+
+# --- Playwright / 瀏覽器測試產物 ---
+**/.playwright-mcp/

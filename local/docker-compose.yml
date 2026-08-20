@@ -1,0 +1,22 @@
+# 本機開發用的周邊服務
+#
+# 為什麼一定要跑 Kafka：
+#   Med3Core.Log.Common 內嵌的 nlog.config 有一條全域規則
+#     <logger name="*" minlevel="Debug" writeTo="defaultlog,defaultlog_kafka" />
+#   也就是「每一筆 log 都會寫進 Kafka」。broker 不存在時每次寫入會卡住約 2 秒，
+#   API 回應時間會隨查詢筆數線性惡化（實測 1030 init-data 31 秒、1020 init-data 69 秒）。
+#   起一個本機 broker 之後同樣的 API 變成 0.39 秒 / 0.79 秒。
+#
+#   啟動： docker compose -f local/docker-compose.yml up -d
+#   停止： docker compose -f local/docker-compose.yml down
+services:
+  kafka:
+    image: apache/kafka:latest
+    container_name: iamnc-kafka
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
