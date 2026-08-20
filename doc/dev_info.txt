@@ -1,0 +1,13 @@
+IAMCO_ROLE & IAMCO_ROLE_LOG => 1030 主表，角色
+
+IAMCO_ROLE_FUN => 角色對應程式
+
+IAMCO_ROLE_FUN_BTN => 程式對應按鈕
+
+IAMCO_ROLE_FUN_DATA => 程式對應資料權限都有各自的 LOG 表IAMCO_FUN => 1020 主表，設定程式功能=======================================
+
+USER_ID | USER_NAME| BRANCH_CODE
+
+B110858 |  劉家雯   |  1
+
+B110805 |  張志銘   |  1 => 權限比較大

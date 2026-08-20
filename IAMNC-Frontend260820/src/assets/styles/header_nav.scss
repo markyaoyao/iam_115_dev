@@ -1,0 +1,185 @@
+.nav {
+  //  background-image: url(..@/assets/images/pc_header.jpg);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  height: 220px;
+  padding: 10px;
+  position: relative;
+  background-repeat: no-repeat;
+  background-size: cover;
+  .logo_content {
+    display: flex;
+    .bar {
+      align-items: center;
+      cursor: pointer;
+      display: flex;
+      height: 105px;
+      margin-left: 10px;
+      &.isOpen {
+        span {
+          border-color: transparent;
+          span {
+            display: none;
+          }
+          &:before {
+            top: -8px;
+            transform: translateY(8px) rotate(-45deg);
+          }
+          &:after {
+            top: 0px;
+            transform: rotate(45deg);
+          }
+        }
+      }
+      span {
+        border-bottom: 2px solid #333;
+        background-image: none;
+        height: 2px;
+        position: relative;
+        transition: all 0.3s linear;
+        width: 10px;
+        display: inline-block;
+        vertical-align: middle;
+        span {
+          content: '';
+          border: 2px solid #767e7c;
+          border-width: 2px 0 0 2px;
+          display: inline-block;
+          height: 8px;
+          position: absolute;
+          top: -3px;
+          transform-origin: center center;
+          transform: rotate(-45deg);
+          transition: all 0.3s ease-in 0.1s;
+          right: -12px;
+          width: 8px;
+          z-index: 99;
+          &:before,
+          &:after {
+            display: none;
+          }
+        }
+        &:before,
+        &:after {
+          width: 13px;
+          position: absolute;
+          height: 2px;
+          background-color: #333;
+          left: 0;
+          content: '';
+          z-index: 2;
+          transition: all 0.3s linear;
+        }
+        &:before {
+          top: -5px;
+        }
+        &:after {
+          top: 5px;
+        }
+      }
+    }
+    h1 {
+      display: flex;
+      flex-direction: row;
+      img {
+        cursor: pointer;
+        height: 100px;
+        padding: 15px;
+        margin-left: 25px;
+        width: auto;
+        &:hover,
+        &:focus {
+          opacity: 0.8;
+        }
+      }
+      div {
+        color: #0f6e75;
+        font-size: 1.7rem;
+        margin-top: 22px;
+      }
+      .dev-text {
+        color: #ff0000;
+      }
+    }
+  }
+  .login_btn_group {
+    align-items: flex-start;
+    margin-top: 0px;
+    right: 20px;
+    position: absolute;
+    top: 15px;
+  }
+  .login_right_content {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;  /* 改為 center，確保垂直置中 */
+    height: 32px;
+    margin-right: 8px;
+    gap: 8px;  /* 使用 gap 統一間距 */
+    
+    ul {
+      display: flex;
+      list-style-type: none;
+      padding-inline-start: 0px;
+      margin-bottom: 0;
+      align-items: center;
+      height: 100%;
+      gap: 0;  /* ul 內部不使用 gap，使用 border 間隔 */
+      
+      li {
+        display: flex;
+        list-style-type: none;
+        margin: 0;  /* 移除 margin，統一使用 padding */
+        align-items: center;
+        padding: 0 10px;  /* 統一左右 padding */
+        
+        &:not(:first-child) {
+          border-left: 1px solid #00848c;  /* 除了第一個，其他都加左邊線 */
+        }
+        
+        &:first-child {
+          padding-left: 0;  /* 第一個項目左邊不需要 padding */
+        }
+        
+        &:last-child {
+          padding-right: 0;  /* 最後一個項目右邊不需要 padding */
+        }
+      }
+    }
+    
+    a {
+      display: flex;
+      white-space: nowrap;
+      margin: 0;  /* 移除 margin */
+      align-items: center;  /* 確保文字垂直置中 */
+    }
+    
+    .btn-signout {
+      margin-left: 0;  /* 使用 gap 取代 */
+    }
+  }
+}
+.page_404 {
+  img {
+    width: 325px;
+  }
+}
+
+@media screen and (width<=767px) {
+  .nav {
+    flex-wrap: wrap;
+    .logo_content {
+      img {
+        margin-left: 15px;
+      }
+      .bar span {
+        width: 30px;
+        &::before,
+        &::after {
+          width: 30px;
+        }
+      }
+    }
+  }
+}

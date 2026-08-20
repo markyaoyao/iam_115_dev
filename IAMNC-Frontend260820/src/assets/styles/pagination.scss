@@ -1,0 +1,55 @@
+.pagination_area{
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    .page_nav{
+        display: flex;
+        flex-wrap: nowrap;  
+        .page-item{
+            margin: 5px;
+          
+            &.active{
+                .page-link{
+                    background-color: #009688;
+                    border-color: #009688;
+                    color:#FFFF;
+                }
+            }
+            .page-link{
+                color:#009688;
+                border-color: #009688;
+                border-radius: 8px;
+                height: 42px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 42px;
+                
+            }
+        } 
+    }
+    .dropup{
+        margin-left: 15px;
+        height: 42px;
+        margin-top: 6px;
+        .btn-per_page_btn{
+            color: #16858d;
+            border-color: #16858d;
+            &:hover,&:focus{
+                color: #fff;
+                background-color: #16858d;
+            }
+        }
+        .dropdown-menu{
+            min-width: 100%;
+            border:1px solid #16858d;
+        }
+    }
+
+    .page_detail{
+        margin-left: 15px;
+        display: flex;
+        align-items: center;
+        height: 48px;
+    }
+}

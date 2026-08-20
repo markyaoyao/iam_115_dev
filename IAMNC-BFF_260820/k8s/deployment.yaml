@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: h20-iamnc-bff
+  namespace: med3h20
+  labels:
+    app: iamnc-bff-app
+    version: v1.5.2026040818121
+    fw-bff: dev # 根據實際環境選擇 dev/sit/uat/prod
+    hi0kmsdevtkc-egress: 172.26.33.5
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: iamnc-bff-app
+      fw-bff: dev # 與 metadata.labels 一致
+      hi0kmsdevtkc-egress: 172.26.33.5
+  template:
+    metadata:
+      labels:
+        app: iamnc-bff-app
+        fw-bff: dev # 與 metadata.labels 一致
+        hi0kmsdevtkc-egress: 172.26.33.5
+    spec:
+      imagePullSecrets:
+        - name: nhi3-registry
+      containers:
+        - name: iamnc-bff-container
+          image: __IMAGE_URI__
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8003
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          envFrom:
+            - configMapRef:
+                name: iamnc-bff-configmap
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault

@@ -1,0 +1,248 @@
+{
+  "IAMNC1010": {
+    "KeepAlive": true,
+    "ModuleCode": "1010",
+    "Subdomain": [
+      {
+        "Path": "IAMNC1010S02",
+        "Title": "應用系統定義查詢結果",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC1020": {
+    "KeepAlive": true,
+    "ModuleCode": "1020",
+    "Subdomain": [
+      {
+        "Path": "IAMNC1020S02",
+        "Title": "應用系統定義查詢結果",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC1020S03",
+        "Title": "父功能選擇",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC1020S04",
+        "Title": "程式功能匯入",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC1030": {
+    "KeepAlive": true,
+    "ModuleCode": "1030",
+    "Subdomain": [
+      {
+        "Path": "IAMNC1030S02",
+        "Title": "角色列表",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC1030S03",
+        "Title": "角色匯入",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC1031": {
+    "KeepAlive": true,
+    "ModuleCode": "1031",
+    "Subdomain": [
+      {
+        "Path": "IAMNC1031S02",
+        "Title": "角色功能對照匯入",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC1031S03",
+        "Title": "角色與程式功能查詢",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC1040": {
+    "KeepAlive": true,
+    "ModuleCode": "1040",
+    "Subdomain": [
+      {
+        "Path": "IAMNC1040S02",
+        "Title": "組織基本資料查詢結果",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC1050": {
+    "KeepAlive": true,
+    "ModuleCode": "1050",
+    "Subdomain": [
+      {
+        "Path": "IAMNC1050S02",
+        "Title": "使用者資料查詢結果",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC1050S03",
+        "Title": "使用者資料匯入",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC2010": {
+    "KeepAlive": true,
+    "ModuleCode": "2010",
+    "Subdomain": [
+      {
+        "Path": "IAMNC2010S02",
+        "Title": "(自訂)角色與功能權利申請作業",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC2010S03",
+        "Title": "(自訂)角色與功能權利申請作業",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC2020": {
+    "KeepAlive": true,
+    "ModuleCode": "2020",
+    "Subdomain": [
+      {
+        "Path": "IAMNC2020S02",
+        "Title": "使用者權限申請作業",
+        "KeepAlive": true
+      },
+      {
+        "Path": "IAMNC2020S03",
+        "Title": "申請使用者更換選取",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC2030": {
+    "KeepAlive": true,
+    "ModuleCode": "2030",
+    "Subdomain": [
+      {
+        "Path": "IAMNC2030S02",
+        "Title": "使用者帳號新增異動申請作業",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC2040": {
+    "KeepAlive": true,
+    "ModuleCode": "2040",
+    "Subdomain": [
+      {
+        "Path": "IAMNC2040S02",
+        "Title": "人員延長使用期限申請作業",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC2050": {
+    "KeepAlive": true,
+    "ModuleCode": "2050",
+    "Subdomain": [
+      {
+        "Path": "IAMNC2050S02",
+        "Title": "複製他人權限申請作業",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC2060": {
+    "KeepAlive": true,
+    "ModuleCode": "2060",
+    "Subdomain": [
+      {
+        "Path": "IAMNC2060S02",
+        "Title": "使用者帳號申請恢復使用申請作業",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC3000": {
+    "KeepAlive": false,
+    "ModuleCode": "3000",
+    "Subdomain": []
+  },
+  "IAMNC3001": {
+    "KeepAlive": true,
+    "ModuleCode": "3001",
+    "Subdomain": [
+      {
+        "Path": "IAMNC3001S02",
+        "Title": "權限申請審查案件查詢作業",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC3010": {
+    "KeepAlive": false,
+    "ModuleCode": "3010",
+    "Subdomain": []
+  },
+  "IAMNC3020": {
+    "KeepAlive": false,
+    "ModuleCode": "3020",
+    "Subdomain": []
+  },
+  "IAMNC3030": {
+    "KeepAlive": false,
+    "ModuleCode": "3030",
+    "Subdomain": []
+  },
+  "IAMNC3040": {
+    "KeepAlive": false,
+    "ModuleCode": "3040",
+    "Subdomain": []
+  },
+  "IAMNC3050": {
+    "KeepAlive": false,
+    "ModuleCode": "3050",
+    "Subdomain": []
+  },
+  "IAMNC3060": {
+    "KeepAlive": false,
+    "ModuleCode": "3060",
+    "Subdomain": []
+  },
+  "IAMNC4010": {
+    "KeepAlive": false,
+    "ModuleCode": "4010",
+    "Subdomain": [
+      {
+        "Path": "IAMNC4010S02",
+        "Title": "公告事項管理作業",
+        "KeepAlive": false
+      },
+      {
+        "Path": "IAMNC4010S03",
+        "Title": "公告事項管理作業",
+        "KeepAlive": false
+      }
+    ]
+  },
+  "IAMNC4020": {
+    "KeepAlive": true,
+    "ModuleCode": "4020",
+    "Subdomain": [
+      {
+        "Path": "IAMNC4020S02",
+        "Title": "作業畫面使用規定說明設定",
+        "KeepAlive": true
+      }
+    ]
+  },
+  "IAMNC4030": {
+    "KeepAlive": false,
+    "ModuleCode": "4020",
+    "Subdomain": []
+  }
+}
+

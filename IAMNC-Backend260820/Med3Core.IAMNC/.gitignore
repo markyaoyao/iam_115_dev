@@ -1,0 +1,23 @@
+# build
+bin/
+obj/
+*.dll
+*.exe
+
+# user-specific
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider / VS / VSCode
+.idea/
+.vscode/
+.vs/
+
+# logs
+*.log
+
+# secrets
+appsettings.Development.json
+secrets.json

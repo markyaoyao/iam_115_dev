@@ -1,0 +1,411 @@
+// color
+$default_color:#00848c;
+$white_color:#ffff;
+input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    border: 0;
+}
+.tabs{
+  .nav{
+    height: 50px;
+    justify-content: flex-start;
+    .nav-link{
+        &.active{
+            color: #fff;
+            background-color: #16858d;
+        }
+        color:#16858d;
+        border: 1px solid #16858d;
+    }
+  }
+}
+
+.form-label,.form-check {
+    white-space: nowrap;
+}
+
+.default_b_form,
+.default_b_form_8{
+    flex-wrap: wrap;
+    display: flex;
+    width: 90%;
+    margin: auto ;
+
+    .form-select {
+        appearance: none; 
+        background-color: #fff;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        height: 38px;
+        padding: 8px 12px;
+        font-size: 1rem;
+        width: 100%;
+        cursor: pointer;
+    &::-ms-expand {
+        display: none; 
+    }
+    &::picker-icon{
+        display: none;
+    }
+    &:hover {
+        border-color: #aaa;
+    }
+    option {
+        appearance: none; 
+        background-color: #fff;
+        color: #333;
+        &:hover,&:focus-visible {
+            border-bottom:2px solid #16858d;
+            color:#16858d;
+        }
+        &:checked {
+            background-color: #16858d;
+            background:#16858d;
+            color: #fff;
+        }
+        &::-moz-selection{
+            background-color: #16858d;
+            background:#16858d;
+            color: #fff;
+        }
+        &::selection{
+            background-color: #16858d;
+            background:#16858d;
+            color: #fff;
+        }
+    }
+    }
+
+    .form-select::-webkit-scrollbar,
+    select::-webkit-scrollbar{
+        width: 100%;
+    }
+    .form-select::-webkit-scrollbar-track,
+    select::-webkit-scrollbar-track{
+        background:#16858d;
+        color: #fff;
+    }
+    .form-select::-webkit-scrollbar-thumb,
+    select::-webkit-scrollbar-thumb{
+        background:#16858d;
+        color: #fff;
+    }
+    .form-select,
+    .form-select::picker(select){
+        appearance: base-select; 
+    }
+
+    .b-form-group{
+        align-items: center;
+
+        .form-label{
+            white-space: nowrap;
+        }
+        .d-block{
+            display: flex !important;
+            width: 110px;
+            justify-content: flex-end;
+            margin-right: 15px;
+        }
+
+        .radio{
+            display: flex;
+            justify-content: flex-start;
+            .form-label {
+                &.d-block{
+                    width: 121px;
+                }
+            }
+        }
+        .form-select{
+            &.error{
+                    border-color:#ff0000;
+                }
+        }
+    }
+}
+ .b-form-group{
+        padding-bottom: 8px;
+        align-items: center;
+
+        .form-label{
+            white-space: nowrap;
+        }
+        .d-block{
+            display: flex !important;
+            width: 110px;
+            justify-content: flex-end;
+            margin-right: 15px;
+        }
+
+        .radio{
+            display: flex;
+            justify-content: flex-start;
+            .form-label {
+                &.d-block{
+                    width: 121px;
+                }
+            }
+        }
+        .form-select,.form-control{
+            &.error{
+                    border-color:#ff0000;
+                }
+        }
+    }
+.form-select,.form-control{
+    &.error{
+    border-color:#ff0000;
+    }
+}
+//Forms
+.form-control,.form-check-input,.form-select{
+    border-color:#ddd;
+    &.error{
+        border-color:#ff0000;
+    }
+    &:focus {
+       border-color: $default_color;
+       box-shadow: 0 0 0 0.25rem #1a875424;
+    }
+}
+
+.form-check-input{
+    width: 1.5em;
+    height: 1.5em;
+    margin-top: 0;
+    margin-right: 8px;
+}
+
+.form-check-input{
+     cursor: pointer;
+    &:checked {
+    background-color: $default_color;
+    border-color: $default_color;
+    }
+    &:checked[type=radio]{
+        z-index: 10;
+    }
+}
+
+
+//下拉選單
+.dropdown-menu.show {
+    width: 98%;
+    z-index: 99999;
+    .dropdown-item{
+        padding-top: 0.15rem;
+        padding-right: 1rem;
+        padding-bottom: 0.15rem;
+        padding-left: 1rem;
+        &:hover{
+            border-bottom: 2px solid #00848c;
+            background-color: #fff;
+        }
+    }
+}
+.dropdown,.select_dropdown{
+    .btn{
+        &.error{
+            border:1px solid #ff0000;
+            font-size: small;
+        }
+    }
+}
+.dropdown-item{
+    &.active, 
+    &:active {
+        background-color: $default_color;
+    }
+}
+.login_btn_group{
+    .dropdown-item{
+        &:hover,&:focus{
+            background-color: $default_color;
+            color:white
+        }
+    }
+}
+.other_dropdown,
+.select_dropdown{
+    width: 98%;
+    text-align: left;
+    position: relative;
+    &::after{
+        content: "";
+        position: absolute;
+           top: 13px;
+           right: 15px;
+           border: 3px solid #767e7c;
+           width: 10px;
+           height: 10px;
+           border-width: 2px 0 0 2px;
+           display: inline-block;
+           transform-origin: center center;
+           transform: rotate(225deg);
+           transition: all 0.3s ease-in 0.1s;
+           z-index: 9;
+    }
+    &:hover{
+        background-color: #ffff;
+        border-color:#ffff;
+        &::after{
+         
+            transform: rotate(225deg);
+        }
+    }
+   .btn_input_select_dropdown{
+       border-radius: 0.5rem;
+       background-color: #ffff;
+       border-color:#ddd;
+       display: block;
+       font-size: 1rem;
+       height: 38px;
+       min-height: 38px;
+       margin-left: 2%;
+       padding: 0.3rem 1rem;
+       text-align: left;   
+       width: 100%;
+        &.insideStyle{
+           margin-left: 0%;
+           width: 100%;
+           padding: 0.3rem 1rem; 
+           &::after{
+               top: 15px;
+           }
+       }
+       &::after{
+            display: none;
+       }
+       &:hover{
+           border-color: $default_color;
+           box-shadow: 0 0 0 0.25rem #1a875424;
+       }
+       &.show{
+           background-color: #ffff; 
+            width: 98%;
+           &:hover{
+               background-color: #ffff;
+               border-color:#ffff;
+               &::after{
+                   top: 18px;
+                   transform: rotate(225deg);
+               }
+           }
+       } 
+   }
+
+   .dropdown-menu{
+        padding: 15px;
+        border:1px solid #00848c;
+        box-shadow: 0 0 0 0.25rem rgba(26, 135, 84, 0.1411764706);
+       &.show{
+           background-color: #ffff;
+           border-color:#ffff;
+           z-index: 10;
+           border-color: $default_color;
+           box-shadow: 0 0 0 0.25rem #1a875424;
+       }
+       li {
+           line-height: 25px;
+           a{
+               color:#333;
+               text-decoration: none;
+           }
+       }
+   }
+}
+.other_dropdown{
+    .btn_input_select_dropdown{
+        height: 38px;
+        &::after {
+            top: 15px;
+        }
+        input{
+            display: none;
+        }
+    }
+}
+
+.login_form{
+    .select_dropdown{
+        &::after {
+           top: 19px;
+        }
+        .btn_input_select_dropdown{
+            height: 48px; 
+        }
+    }
+}
+@media screen  and (width<=1440px){
+   .select_dropdown {
+       .btn_input_select_dropdown{
+           &::after{
+               right: 15px;
+           }
+       }
+   }
+}
+
+.select_multiple_dropdown{
+    display: flex;  
+    width: 100%;
+    .select_dropdown{
+        display: flex;
+    flex-direction: row;
+        .btn_input_select_dropdown{
+            margin-left: 0;
+            padding: 0.483rem 1rem;
+            width: 100%;
+            &::after{
+                top: 15px;
+            }
+        }
+        .dropdown-menu{
+            .form-check{
+                .form-check-input{
+                    margin-top: 5px;
+                }
+                .form-check-label {
+                    font-size: 0.9rem;
+                    line-height: 2rem;
+                }
+            }
+
+        }
+    }
+}
+
+.custom-file-upload {
+    background-color: #ffff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    display: inline-block;
+    padding: 0px 12px;
+    margin-left: 15px;
+    cursor: pointer;
+    width: 100%;
+    &:hover{
+        background-color:#00848c;
+        .bi-cloud-arrow-up-fill{
+            color: #ffff;
+        }
+    }
+    .bi-cloud-arrow-up-fill{
+        text-align: left;
+        font-size: 19px;
+        line-height: 38px;
+        color: #00848c;
+    }
+} 
+.form-check{
+    .form-check-label{
+        margin-right: 8px;
+    }
+}

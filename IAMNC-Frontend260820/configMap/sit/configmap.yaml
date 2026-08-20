@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: iamnc-view-configmap
+  namespace: med3h20
+  labels:
+    app: iamnc-view-app
+data:
+  VITE_API_URL: 'https://med3appsit.intra.nhi.gov.tw/iamncbff'
+  VITE_BUILD_REMOTE_URL: 'https://med3appsit.intra.nhi.gov.tw/iamnc0000/'
+  VITE_STAGE: 'SIT'

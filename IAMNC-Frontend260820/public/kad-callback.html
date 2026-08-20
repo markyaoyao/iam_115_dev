@@ -1,0 +1,272 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Keycloak AD Auth Callback</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans TC', Arial,
+          'PingFang TC', 'Microsoft JhengHei', sans-serif;
+        padding: 16px;
+        text-align: center;
+        margin-top: 50px;
+      }
+      code {
+        word-break: break-all;
+      }
+      .spinner {
+        border: 4px solid #f3f3f3;
+        border-top: 4px solid #3498db;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 20px auto;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="spinner"></div>
+    <h3>處理 AD 登入中…</h3>
+    <div id="msg"></div>
+    <script>
+      /**
+       * 根據環境動態決定 Keycloak Token 端點
+       * IAMNC 使用 KAD realm (Kerberos Active Directory)
+       */
+      const checkEnv = () => {
+        switch (location.host) {
+          case 'localhost:5174':
+            return 'https://med3keycloakdev.intra.nhi.gov.tw/realms/KAD/protocol/openid-connect/token';
+          case 'med3appdev.intra.nhi.gov.tw':
+            return 'https://med3keycloakdev.intra.nhi.gov.tw/realms/KAD/protocol/openid-connect/token';
+          case 'med3appsit.intra.nhi.gov.tw':
+            return 'https://med3keycloaksit.intra.nhi.gov.tw/realms/KAD/protocol/openid-connect/token';
+          case 'med3appuat.intra.nhi.gov.tw':
+            return 'https://med3keycloakuat.intra.nhi.gov.tw/realms/KAD/protocol/openid-connect/token';
+          default:
+            return 'https://med3keycloakt.intra.nhi.gov.tw/realms/KAD/protocol/openid-connect/token';
+        }
+      };
+
+      (function () {
+        const msg = document.getElementById('msg');
+        function setMsg(t) {
+          msg.textContent = t;
+        }
+
+        const TOKEN_ENDPOINT = checkEnv();
+        const CLIENT_ID = 'pwotp-client';
+        const url = new URL(window.location.href);
+        const code = url.searchParams.get('code');
+        const state = url.searchParams.get('state');
+        const error = url.searchParams.get('error');
+        const error_description = url.searchParams.get('error_description');
+
+        if (error) {
+          setMsg('授權錯誤：' + error + (error_description ? ' - ' + error_description : ''));
+          try {
+            window.opener &&
+              window.opener.postMessage(
+                {
+                  type: 'kc-auth-error',
+                  error: error_description || error
+                },
+                window.location.origin
+              );
+          } catch (e) {}
+          return;
+        }
+
+        if (!code || !state) {
+          setMsg('缺少必要參數 code/state。');
+          try {
+            window.opener &&
+              window.opener.postMessage(
+                {
+                  type: 'kc-auth-error',
+                  error: 'missing code/state'
+                },
+                window.location.origin
+              );
+          } catch (e) {}
+          return;
+        }
+
+        const verifierKey = 'pkce_verifier_' + state;
+        const code_verifier = localStorage.getItem(verifierKey);
+        if (!code_verifier) {
+          setMsg('無法取得 code_verifier。請重試。');
+          try {
+            window.opener &&
+              window.opener.postMessage(
+                {
+                  type: 'kc-auth-error',
+                  error: 'missing code_verifier'
+                },
+                window.location.origin
+              );
+          } catch (e) {}
+          return;
+        }
+
+        // 根據環境決定 redirect_uri 路徑前綴
+        const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        const pathPrefix = isLocalhost ? '' : '/iamnc0000';
+        const redirectUri = window.location.origin + pathPrefix + '/kad-callback.html';
+
+        const body = new URLSearchParams();
+        body.set('grant_type', 'authorization_code');
+        body.set('client_id', CLIENT_ID);
+        body.set('code', code);
+        body.set('redirect_uri', redirectUri);
+        body.set('code_verifier', code_verifier);
+
+        setMsg('正在兌換 AD Token…');
+
+        // 除錯資訊
+        console.log('========================================');
+        console.log('🔐 [KAD Callback] 開始 Token 兌換');
+        console.log('========================================');
+        console.log('環境資訊:');
+        console.log('  - Host:', location.host);
+        console.log('  - TOKEN_ENDPOINT:', TOKEN_ENDPOINT);
+        console.log('  - CLIENT_ID:', CLIENT_ID);
+        console.log('  - Redirect URI:', redirectUri);
+        console.log('');
+        console.log('請求參數:');
+        console.log('  - code:', code.substring(0, 30) + '...');
+        console.log('  - state:', state);
+        console.log('  - code_verifier:', code_verifier ? code_verifier.substring(0, 30) + '...' : 'missing');
+        console.log('========================================');
+
+        fetch(TOKEN_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body
+        })
+          .then(async (res) => {
+            console.log('[KAD Callback] Response status:', res.status);
+            if (!res.ok) {
+              const text = await res.text();
+              console.error('[KAD Callback] Error response:', text);
+              throw new Error('token 兌換失敗: ' + res.status + ' ' + text);
+            }
+            return res.json();
+          })
+          .then((json) => {
+            console.log('========================================');
+            console.log('✅ [KAD Callback] Token 兌換成功');
+            console.log('========================================');
+            console.log('完整回傳內容:', json);
+            console.log('');
+            console.log('📋 Token 詳細資訊:');
+            console.log('  - access_token:', json.access_token);
+            console.log('  - refresh_token:', json.refresh_token);
+            console.log('  - id_token:', json.id_token);
+            console.log('  - token_type:', json.token_type);
+            console.log('  - expires_in:', json.expires_in, '秒');
+            console.log('  - refresh_expires_in:', json.refresh_expires_in, '秒');
+            console.log('  - scope:', json.scope);
+            console.log('');
+            
+            // 解析 id_token (如果存在)
+            if (json.id_token) {
+              try {
+                const idTokenParts = json.id_token.split('.');
+                if (idTokenParts.length === 3) {
+                  const idTokenPayload = JSON.parse(atob(idTokenParts[1]));
+                  console.log('🔍 ID Token Payload (解析後):');
+                  console.log(idTokenPayload);
+                  console.log('  - sub (使用者ID):', idTokenPayload.sub);
+                  console.log('  - preferred_username:', idTokenPayload.preferred_username);
+                  console.log('  - name:', idTokenPayload.name);
+                  console.log('  - email:', idTokenPayload.email);
+                  console.log('');
+                }
+              } catch (e) {
+                console.warn('無法解析 ID Token:', e);
+              }
+            }
+            
+            // 解析 access_token (如果是 JWT)
+            if (json.access_token) {
+              try {
+                const accessTokenParts = json.access_token.split('.');
+                if (accessTokenParts.length === 3) {
+                  const accessTokenPayload = JSON.parse(atob(accessTokenParts[1]));
+                  console.log('🔍 Access Token Payload (解析後):');
+                  console.log(accessTokenPayload);
+                  console.log('');
+                }
+              } catch (e) {
+                console.log('Access Token 不是 JWT 格式或無法解析');
+              }
+            }
+            
+            console.log('💾 儲存到 window 供測試使用:');
+            console.log('  - window.kadTokenResponse');
+            console.log('  - window.kadAccessToken');
+            console.log('  - window.kadIdToken');
+            console.log('========================================');
+            
+            // 儲存到 window 方便測試
+            window.kadTokenResponse = json;
+            window.kadAccessToken = json.access_token;
+            window.kadIdToken = json.id_token;
+            window.kadRefreshToken = json.refresh_token;
+            
+            try {
+              localStorage.removeItem(verifierKey);
+            } catch (e) {}
+            setMsg('AD 驗證成功，關閉此視窗…');
+            try {
+              window.opener &&
+                window.opener.postMessage(
+                  {
+                    type: 'kc-auth-success',
+                    payload: json
+                  },
+                  window.location.origin
+                );
+            } catch (e) {}
+            setTimeout(() => {
+              window.close();
+            }, 250);
+          })
+          .catch((e) => {
+            console.error('========================================');
+            console.error('❌ [KAD Callback] Token 兌換失敗');
+            console.error('========================================');
+            console.error('錯誤物件:', e);
+            console.error('錯誤訊息:', e.message || e);
+            console.error('錯誤堆疊:', e.stack);
+            console.error('========================================');
+            
+            const errorMsg = '失敗：' + (e.message || e);
+            setMsg(errorMsg + ' (請檢查網路連線或 VPN)');
+            try {
+              window.opener &&
+                window.opener.postMessage(
+                  {
+                    type: 'kc-auth-error',
+                    error: e.message || String(e)
+                  },
+                  window.location.origin
+                );
+            } catch (_) {}
+          });
+      })();
+    </script>
+  </body>
+</html>

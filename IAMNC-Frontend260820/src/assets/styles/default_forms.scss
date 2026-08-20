@@ -1,0 +1,363 @@
+.main_content {
+  padding-top: 20px;
+  background-color: #fff;
+  .base_form {
+    width: 98%;
+    margin: auto;
+    flex-wrap: wrap;
+  }
+}
+.title_area {
+  position: relative;
+  line-height: 1.5;
+  padding-left: 30px;
+  &::after {
+    content: '';
+    position: absolute;
+    width: 3px;
+    height: 60px;
+    background-color: #116975;
+    top: -3px;
+    left: 12px;
+  }
+}
+.nav-tabs {
+  border-bottom: 0px solid transparent;
+}
+.tab-content {
+  width: 95%;
+  margin: auto;
+}
+.default_content {
+  display: flex;
+  flex-direction: column;
+  padding: 0px 30px 0 0px;
+  .title {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    margin-bottom: 25px;
+  }
+  .btn_confirm {
+    margin-left: 8px;
+    height: 38px;
+  }
+}
+.diffent_content,
+.consult_diffent_content {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.diffent_content_al {
+  display: flex;
+  width: 50%;
+}
+.default_content_b_form,
+.default_content_c_form {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  .textarea_content {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    .b-form-group {
+      display: flex;
+      width: 100%;
+      flex-direction: column;
+      .form-control {
+        height: 150px;
+      }
+    }
+  }
+  .b-form-group,
+  .radio {
+    display: flex;
+    width: 33.3%;
+
+    .form-label {
+      width: 120px;
+    }
+    .form-check {
+      display: flex;
+      margin-bottom: 0rem;
+      margin-top: 8px;
+    }
+    .d-block {
+      line-height: 42px;
+      margin-right: 15px;
+    }
+  }
+  .radio {
+    .d-block {
+      line-height: 42px;
+      margin-right: 15px;
+    }
+  }
+  .b-form-group {
+    .form-control {
+      height: 38px;
+    }
+    .btn {
+      height: 38px;
+      margin-left: 10px;
+    }
+    &.apply_Address {
+      width: 65.6%;
+      margin-left: 15px;
+    }
+    &.apply_Email,
+    &.apply_Id {
+      flex-wrap: wrap;
+      .form-label {
+        margin-right: 0px;
+        width: 105px;
+      }
+      .form-control {
+        width: calc(100% - 105px);
+        &.error {
+          border-color: #ff0000;
+        }
+      }
+      .error_message {
+        margin-left: 105px;
+        margin-top: -10px;
+      }
+    }
+    &.apply_UserName {
+      .form-label {
+        margin-right: 40px;
+        text-align: right;
+      }
+    }
+    &.client_Name {
+      .form-check {
+        margin-left: 8px;
+      }
+    }
+  }
+}
+.default_content_c_form {
+  .b-form-group {
+    width: 50%;
+  }
+}
+.btn-group-md {
+  display: flex;
+  .form-control {
+    display: flex;
+    width: 200px;
+  }
+}
+.assistItem_content {
+  display: flex;
+  width: 100%;
+  .b-form-group {
+    .form-label {
+      margin-right: 15px;
+      padding-bottom: 0;
+      line-height: 40px;
+    }
+  }
+}
+.processSituation_area,
+.processStatus_flex {
+  display: flex;
+  width: 100%;
+}
+.processSituation_area {
+  flex-wrap: wrap;
+}
+.processStatus_flex {
+  position: relative;
+  margin-top: 25px;
+  .b-form-group {
+    width: 100%;
+
+    .form-control {
+      display: flex;
+      width: 35%;
+      height: 38px;
+    }
+    .form-select {
+      display: flex;
+      width: 65%;
+      margin-left: 25px;
+    }
+    &::after {
+      content: '/';
+      position: absolute;
+      left: 40.6%;
+      top: 6px;
+      color: #333;
+      z-index: 999;
+    }
+  }
+}
+.btn_group {
+  display: flex;
+  justify-content: center;
+  margin: auto;
+  div {
+    display: flex;
+    .btn {
+      display: flex;
+    }
+  }
+}
+//
+$width: 180px;
+.d-block {
+  width: $width;
+}
+.default_b_form {
+  .b-form-group {
+    display: flex;
+    width: 33.3%;
+    .form-label {
+      margin-bottom: 0.2rem;
+      width: $width;
+      &.d-block {
+        width: $width;
+      }
+    }
+    .d-block {
+      width: $width;
+    }
+    .form-select {
+      margin-top: 8px;
+    }
+  }
+  .radio {
+    display: flex;
+    justify-content: flex-start;
+    .form-label {
+      margin-bottom: 0.2rem;
+      &.d-block {
+        width: 122px;
+      }
+    }
+  }
+  .text_area {
+    display: flex;
+    justify-content: flex-start;
+    .form-label {
+      &.d-block {
+        width: 125px;
+      }
+    }
+  }
+}
+//
+
+@media screen and (width<=1440px) {
+  .default_b_form .b-form-group {
+    width: 50%;
+  }
+}
+
+$width8: 110px;
+.d-block {
+  width: $width8;
+}
+.default_b_form_8 {
+  padding-bottom: 100px;
+  .b-form-group {
+    display: flex;
+    width: 50%;
+    height: 72px;
+    .form-label {
+      margin-bottom: 0.2rem;
+      width: $width8;
+      &.d-block {
+        width: $width8;
+      }
+    }
+    .d-block {
+      width: $width8;
+    }
+    .form-select {
+      margin-top: 8px;
+    }
+  }
+  .radio {
+    display: flex;
+    justify-content: flex-start;
+    .form-label {
+      margin-bottom: 0.2rem;
+      &.d-block {
+        width: 90px;
+      }
+    }
+  }
+  .text_area {
+    display: flex;
+    justify-content: flex-start;
+    .form-label {
+      &.d-block {
+        width: 125px;
+      }
+    }
+  }
+  .season_dropdown {
+    .form-select {
+      margin-left: 110px;
+    }
+  }
+  .show_branch {
+    display: flex;
+    width: 100%;
+  }
+}
+
+@media screen and (width<=1440px) {
+  .default_b_form_8 .b-form-group {
+    width: 50%;
+  }
+}
+
+.b-form-group {
+  display: flex;
+  .form-control,
+  .form-select {
+    border-color: #ddd;
+    height: 38px;
+  }
+  .form-check-input,
+  .form-check .form-check-label {
+    margin-top: 8px;
+  }
+  .form-label {
+    &.d-block {
+      line-height: 38px;
+    }
+  }
+}
+.show_branch {
+  width: 100%;
+  display: flex;
+}
+.iamnc_form {
+  .d-block {
+    width: 140px;
+    text-align: right;
+    margin-right: 12px;
+  }
+  .radio {
+    margin-left: -25px;
+  }
+}
+
+@media screen and (width<=1780px) {
+  .default_content {
+    .base_form {
+      .baseRow {
+        .base-col-8 {
+          max-width: 50%;
+          flex: 0 0 50%;
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: HTTPRoute
+metadata:
+  name: h20-iamnc-httproute
+  namespace: med3h20
+spec:
+  parentRefs:
+    - name: pubk8s-gateway # Gateway 名稱
+      namespace: med3apigateway # Gateway 所在 Namespace
+  hostnames:
+    - 'med3appdev.intra.nhi.gov.tw'
+    - 'med3appsit.intra.nhi.gov.tw'
+    - 'med3appuat.intra.nhi.gov.tw'
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /iamnc0000/ # 前綴路徑
+      backendRefs:
+        - name: h20-iamnc-web-svc
+          port: 8000
+          namespace: med3h20

@@ -1,0 +1,338 @@
+$default_color: #00848c;
+$white_color: #ffff;
+$color_red: #ff0000;
+
+body {
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  font-family: Lato, 'Helvetica Neue', 微軟正黑體, Arial, sans-serif;
+  background-color: #fff;
+  overflow: hidden;
+}
+
+#app {
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+}
+.rows > * {
+  padding-left: 0px;
+  padding-right: 0px;
+  margin-right: 0px;
+  margin-left: 0px;
+}
+.title_area {
+  position: relative;
+  line-height: 1.5;
+  padding-left: 30px;
+  height: 90px;
+  .title {
+    color: #116975;
+    font-weight: bolder;
+    font-size: 1.2rem;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    width: 3px;
+    height: 60px;
+    background-color: #116975;
+    top: -3px;
+    left: 12px;
+  }
+}
+//捲軸背景 ( 必要樣式，設定後會同步設定其他捲軸元素寬高 )
+::-webkit-scrollbar {
+  background-color: #333;
+}
+//捲軸拉霸
+::-webkit-scrollbar-thumb {
+  background-color: $default_color;
+  height: 5px;
+}
+//捲軸拉霸之外的空間
+::-webkit-scrollbar-track {
+  background-color: #333;
+}
+//捲軸拉霸 + 捲軸拉霸之外的空間
+::-webkit-scrollbar-track-piece {
+  background-color: #f1f1f1f1;
+}
+//水平與垂直捲軸交會的角落
+::-webkit-scrollbar-corner {
+  background-color: #333;
+}
+//捲軸按鈕 ( Mac 無此元素 )
+::-webkit-scrollbar-button {
+  background-color: #333;
+}
+//捲軸空間 ( Mac 無此元素 )
+::-webkit-resizer {
+  background-color: #333;
+}
+.ml-6 {
+  margin-left: 30px;
+}
+.ml-7 {
+  margin-left: 35px;
+}
+.ml-8 {
+  margin-left: 40px;
+}
+.ml-9 {
+  margin-left: 45px;
+}
+.ml-10 {
+  margin-left: 50px;
+}
+.mt-4 {
+  margin-top: 20px;
+}
+.mt-5 {
+  margin-top: 25px;
+}
+.mt-6 {
+  margin-top: 30px;
+}
+.mt-7 {
+  margin-top: 35px;
+}
+.mt-8 {
+  margin-top: 40px;
+}
+.mt-9 {
+  margin-top: 45px;
+}
+.mt-10 {
+  margin-top: 50px;
+}
+.flex_column {
+  display: flex;
+  flex-direction: column;
+}
+
+.bi-x-lg {
+  &:hover {
+    color: #333;
+  }
+}
+.default_forms,
+.default_content {
+  padding: 30px 30px 0 30px;
+  .input_area {
+    align-items: center;
+  }
+}
+
+.default_content_2 {
+  padding: 0 30px;
+  .input_area {
+    align-items: center;
+  }
+}
+
+.default_content {
+  .baseCol {
+    display: flex;
+    .formItem {
+      align-items: center;
+    }
+  }
+}
+.col-form-label {
+  color: #666666;
+}
+.color-red {
+  color: $color_red;
+}
+.color-green {
+  color: green;
+}
+.error_message {
+  color: $color_red;
+  font-size: smaller;
+}
+.border-red {
+  border-color: $color_red;
+}
+.error_input {
+  border: 1px solid $color_red;
+}
+.err {
+  display: flex;
+  width: 100%;
+}
+
+.page_imsnc1012s01 {
+  .default_forms {
+    .baseCol {
+      .col-form-label {
+        width: 140px;
+        text-align: right;
+        margin-right: 8px;
+      }
+    }
+  }
+}
+.container .baseCol .formItem {
+  .col-form-label {
+    width: 128px !important;
+    text-align: right;
+  }
+  .form-check-inline {
+    margin-right: 0rem;
+  }
+  .form_check_area {
+    width: calc(100% - 128px);
+    .radio_group {
+      display: flex;
+      flex-wrap: nowrap;
+    }
+  }
+  .input_area {
+    align-items: center;
+  }
+}
+
+.time {
+  letter-spacing: 5.5px;
+  padding-right: 8px;
+  padding-left: 10px;
+  color: #fff;
+  &:hover,
+  &:focus {
+    outline: 0px solid transparent;
+    color: #333;
+  }
+}
+.row > * {
+  padding-left: 0px;
+  padding-right: 0px;
+  margin-right: 0px;
+  margin-left: 0px;
+}
+.err {
+  color: #ff0000;
+  font-size: smaller;
+}
+.error_message {
+  color: red;
+  font-size: smaller;
+}
+.container-fluid {
+  padding: 0;
+}
+// color
+$default_color: #00848c;
+$white_color: #ffff;
+// 不換行
+.col-form-label {
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: transparent transparent 0px;
+}
+header {
+  h1 {
+    padding: 0 20px 0;
+    font-size: 1.3rem;
+    height: 75px;
+    width: 325px;
+    margin-top: 20px;
+    img {
+      display: block;
+      max-height: 75px;
+      max-width: 325px;
+    }
+  }
+}
+article {
+  padding: 30px 100px 0;
+  font-size: 1.4rem;
+  line-height: 1.6;
+  color: #fff;
+  background-repeat: no-repeat;
+  background-position: bottom center;
+  background-color: $default_color;
+  h2 {
+    font-size: 3.5rem;
+    display: flex;
+    align-items: center;
+    padding: 0;
+    margin: 8px 0;
+  }
+  p {
+    line-height: 1.4em;
+    padding: 0;
+    margin: 0 0 5px;
+    font-size: 1.125rem;
+  }
+  img {
+    flex-basis: 40%;
+  }
+}
+
+.margin_auto {
+  margin: auto;
+}
+.breadcrumb {
+  font-size: 0.9rem;
+  line-height: 20px;
+  align-items: center;
+  margin-top: 7px;
+  margin-bottom: 0;
+  .breadcrumb-item {
+    .bi-house-door {
+      margin-right: 8px;
+    }
+    a {
+      color: #333;
+      text-decoration: underline;
+    }
+  }
+}
+
+// .date_item{
+//     background-color: white;
+//     border-radius: 0.375rem;
+//     width: 150px;
+//     height: 38px;
+//     line-height: 38px;
+//     display: flex;
+//     position: relative;
+//     z-index: 1;
+//     &::after{
+//         color: #333;
+//         content: "\f214";
+//         cursor: pointer;
+//         display: inline-block;
+//         font-family: bootstrap-icons !important;
+//         font-style: normal;
+//         font-weight: normal !important;
+//         font-variant: normal;
+//         text-transform: none;
+//         line-height: 1;
+//         vertical-align: -0.125em;
+//         -webkit-font-smoothing: antialiased;
+//         position: absolute;
+//         z-index: -1;
+//         right: 15px;
+//         top: 10px;
+//     }
+//     .datepicker{
+//         border-radius: 0.375rem;
+//         border-color: transparent;
+//         background-color: transparent;
+//         width: 100%;
+//         border-width: 0px;
+//         padding-left: 20px;
+//     }
+// }
+.default_container {
+  width: 100%;
+  margin: auto;
+  padding: 30px;
+  flex-wrap: wrap;
+}

@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: h20-iamnc-api-pod
+  namespace: med3h20
+  labels:
+    app: h20-iamnc-api-app
+    version: v2.5.2026020413301
+    fw-api: dev
+    hi0kmsdevtkc-egress: 172.26.33.5
+    pubk8stesttkc-egress: 172.26.30.5
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: h20-iamnc-api-app
+      fw-api: dev
+  template:
+    metadata:
+      labels:
+        app: h20-iamnc-api-app
+        fw-api: dev
+        version: v2.5.2026020413301
+        hi0kmsdevtkc-egress: 172.26.33.5
+        pubk8stesttkc-egress: 172.26.30.5
+    spec:
+      imagePullSecrets:
+        - name: docker-secret
+      containers:
+        - name: h20-iamnc-api-container
+          image: __IMAGE_URI__
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8001
+          env:
+            - name: ASPNETCORE_URLS
+              value: "http://+:8001"
+          envFrom:
+            - configMapRef:
+                name: h20-iamnc-api-configmap
+            - secretRef:
+                name: h20-iamnc-api-secret
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+              - name: logs-dir
+                mountPath: /logs
+              - name: med-dir         # ★ 這裡改好了
+                mountPath: /med
+              - name: shared-dir
+                mountPath: /shared_dir
+      volumes:
+        - name: logs-dir
+          emptyDir: {}
+        - name: med-dir            # ★ 新增 /med 對應 volume
+          emptyDir: {}
+        - name: shared-dir
+          persistentVolumeClaim:
+            claimName: h20-iam-data-pvc

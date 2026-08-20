@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: iamnc-bff-svc # <-- Service 名稱
+  namespace: med3h20 # <-- Service 所在的 Namespace
+spec:
+  selector:
+    app: iamnc-bff-app # <-- Service 指定的 Pod 標籤（與 deployment.yaml 一致）
+  ports:
+    - protocol: TCP
+      port: 8003  # <-- Service 對外提供的 Port
+      targetPort: 8003  # <-- Service 轉送流量到 Pod 對外提供的 Port
+  type: ClusterIP

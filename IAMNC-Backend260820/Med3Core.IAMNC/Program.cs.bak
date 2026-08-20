@@ -1,0 +1,566 @@
+﻿using FluentValidation.AspNetCore;
+using Med3Core.DBCCC.Common;
+using Med3Core.DBCCC.Common.Interfaces;
+using Med3Core.Err.Common.Factories;
+using Med3Core.Err.Common.Middleware;
+using Med3Core.IAMNC.Business.EF.Helper;
+using Med3Core.IAMNC.Business.EF.Service;
+using Med3Core.IAMNC.Business.EF.Service.ReviewFlow;
+using Med3Core.IAMNC.Business.Interfaces;
+using Med3Core.IAMNC.Business.Models.Dtos;
+using Med3Core.IAMNC.Business.ViewModel;
+using Med3Core.IAMNC.Domain.Enums;
+using Med3Core.IAMNC.Infrastructure;
+using Med3Core.IAMNC.Infrastructure.Extensions;
+using Med3Core.IAMNC.Infrastructure.Helpers;
+using Med3Core.IAMNC.Infrastructure.Interface;
+using Med3Core.IAMNC.Repository;
+using Med3Core.IAMNC.Repository.Interfaces;
+using Med3Core.IAMNC.Repository.ReviewFlow;
+using Med3Core.IEACC1101.Common;
+using Med3Core.JTR.Common.Models.Dtos;
+using Med3Core.JTR.Common.Services;
+using Med3Core.Log.Common.Logging;
+using Med3Core.Log.Common.Middleware;
+using Med3Core.Oth.Common;
+using Med3Core.Oth.Common.Interfaces;
+using Med3Core.Val.Common.Extensions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi.Models;
+using NLog;
+using NLog.Web;
+using System.Reflection;
+using System.Text;
+using static Med3Core.IAMNC.Domain.Enums.HttpKey;
+
+namespace Med3Core.IAMNC
+{
+    public class Program
+    {
+        private readonly static Logger _logger = LogManager.GetCurrentClassLogger();
+        /// <summary>
+        /// 程式進入點
+        /// </summary>
+        /// <param name="args">啟動參數</param>
+        public static void Main(string[] args)
+        {
+            try
+            {
+                // 啟動時輸出訊息，確保可以看到 log
+                Console.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Application starting...");
+                Console.WriteLine($"Environment: {Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")}");
+
+                // ----------------------------------------------------
+                // GDC 設定（保持不動）
+                // ----------------------------------------------------
+                GlobalDiagnosticsContext.Set("PodId", Environment.GetEnvironmentVariable("POD_NAME") ?? "nuknown");
+                GlobalDiagnosticsContext.Set("Namespace", Environment.GetEnvironmentVariable("POD_NAMESPACE") ?? "default");
+                GlobalDiagnosticsContext.Set("ContainerImage", Environment.GetEnvironmentVariable("CONTAINER_IMAGE") ?? "not-set");
+                GlobalDiagnosticsContext.Set("Machinename", Environment.GetEnvironmentVariable("NODE_NAME") ?? "nuknown");
+                GlobalDiagnosticsContext.Set("logDirectory", Environment.GetEnvironmentVariable("logDirectory") ?? "D:\\Logs");
+                GlobalDiagnosticsContext.Set("BusCode", Environment.GetEnvironmentVariable("BusCode") ?? "UnknewnBusCode");
+                GlobalDiagnosticsContext.Set("PgmId", Environment.GetEnvironmentVariable("PgmId") ?? "UnknewnPgmId");
+                GlobalDiagnosticsContext.Set("CaseSeqNo", Environment.GetEnvironmentVariable("CASE_SEQ_NO") ?? "UnknewnCaseSeqNo");
+
+                // big5 中文使用
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+                var builder = WebApplication.CreateBuilder(args);
+
+                Console.WriteLine("Loading embedded NLog config...");
+                
+                NLogConfigurationLoader.Log_LoadEmbeddedConfig();
+                UpdateKafkaSettings();
+                builder.Logging.ClearProviders();
+                builder.Host.UseNLog();
+                
+                Console.WriteLine("NLog configuration loaded.");
+
+                // ----------------------------------------------------
+                // Kafka Target 設定（保持不動）
+                // ----------------------------------------------------
+                var kafkaBroker = Environment.GetEnvironmentVariable("kafkaBroker") ?? "192.168.242.59:9092";
+                GlobalDiagnosticsContext.Set("kafkaBroker", kafkaBroker);
+
+                var kafkaTopic_aplog = Environment.GetEnvironmentVariable("kafkaTopic_aplog") ?? "aplog";
+                GlobalDiagnosticsContext.Set("kafkaTopic_aplog", kafkaTopic_aplog);
+
+                var kafkaTopic_auditlog = Environment.GetEnvironmentVariable("kafkaTopic_auditlog") ?? "auditlog";
+                GlobalDiagnosticsContext.Set("kafkaTopic_auditlog", kafkaTopic_auditlog);
+
+                // 驗證並修改 NLog 設定
+                NLogConfigurationLoader.Log_LoadEmbeddedConfig();
+
+                var config = LogManager.Configuration;
+                foreach (var target in config.AllTargets)
+                {
+                    if (target is KafkaTarget kafkaTarget)
+                    {
+                        kafkaTarget.BootstrapServers = kafkaBroker;
+
+                        if (kafkaTarget.Name.EndsWith("_kafka") && kafkaTarget.Name.Contains("audit"))
+                            kafkaTarget.Topic = kafkaTopic_auditlog;
+                        else
+                            kafkaTarget.Topic = kafkaTopic_aplog;
+                    }
+                }
+                
+                // 重新套用配置
+                
+                Console.WriteLine("NLog reconfigured.");
+                 LogManager.ReconfigExistingLoggers();
+                 
+                // 建立 NLog      
+                builder.Logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Trace);
+                builder.Logging.AddConsole();
+                
+                Console.WriteLine("NLog registered with DI container.");
+
+                // 註冊 DI（保持不動）
+                builder.Services.AddSingleton<NLog.Logger>(provider => LogManager.GetCurrentClassLogger());
+
+                // 只在開發環境或明確設定時才跳過 SSL 驗證
+                if (builder.Environment.IsDevelopment())
+                {
+                    builder.Services.AddHttpClient<TokenService>().ConfigurePrimaryHttpMessageHandler(() =>
+                    {
+                        return new HttpClientHandler
+                        {
+                            ServerCertificateCustomValidationCallback = (message, cert, chain, sslPolicyErrors) => true
+                        };
+                    });
+
+                    // 記錄警告
+                    builder.Services.AddLogging(logging =>
+                    {
+                        logging.AddConsole();
+                    });
+
+                    var logger = LoggerFactory.Create(b => b.AddConsole()).CreateLogger("SSL");
+                    logger.LogWarning("SSL certificate validation is disabled. This should only be used in development environments.");
+                }
+                else
+                {
+                    builder.Services.AddHttpClient<TokenService>();
+                }
+
+                builder.Services.AddAuthorization();
+                builder.Services.AddAuthentication();
+
+
+                //設定組態
+                var configuration = new ConfigurationBuilder()
+                    .AddEnvironmentVariables()
+                    .Build();
+
+
+                // 註冊
+                //builder.Services.AddCors(options =>
+                //{
+                //  options.AddPolicy("AllowAny", policy =>
+                //  {
+                //      policy.SetIsOriginAllowed(origin => true)
+                //            .AllowAnyMethod()
+                //            .AllowAnyHeader()
+                //            .AllowCredentials();
+                //  });
+                //});
+
+                builder.Services.AddCors(options =>
+                {
+                    options.AddPolicy("AllowAny", policy =>
+                    {
+                        var origins = (Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS") ?? "")
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries);
+                        
+                        if (origins.Length > 0)
+                        {
+                            policy.WithOrigins(origins)
+                            .AllowAnyHeader()
+                            .AllowAnyMethod()
+                            .AllowCredentials();
+                        }
+                        else
+                        {
+                            policy.AllowAnyOrigin()
+                            .AllowAnyHeader()
+                            .AllowAnyMethod();
+                        }
+                    });    
+                });
+
+                // builder.Services.AddCors(options =>
+                // {
+                //     options.AddPolicy("AllowAny", policy =>
+                //     {
+                //         policy.AllowAnyMethod()
+                //         .AllowAnyHeader()
+                //         .SetIsOriginAllowed(_ => true)
+                //         .AllowCredentials();
+                //     });
+                // });
+
+                //註冊 ErrorMapper
+                ErrorMapperFactory.RegisterAll(builder.Services);
+
+                var otlpEndpoint = Environment.GetEnvironmentVariable("OTLP_ENDPOINT") ?? throw new InvalidOperationException("Missing OTLP_ENDPOINT");
+                var jaegerHost = Environment.GetEnvironmentVariable("JAEGER_HOST") ?? "localhost";
+                var jaegerPort = int.Parse(Environment.GetEnvironmentVariable("JAEGER_PORT") ?? "6831");
+                var OpenTelemetryResource = Environment.GetEnvironmentVariable("OPENTELEMETRY_RESOURCE") ?? "NhiCore.PxxCode.Service";
+                var cors_Allowed_Origins = Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS");
+
+                var environment = Environment.GetEnvironmentVariable("ENV_TYPE") ?? "LOCAL";
+
+                // 根據環境標誌設定多個 API 基礎網址
+                var apiBaseUrls = new Dictionary<string, string>
+                {
+                    { "ExternalKms", Environment.GetEnvironmentVariable("ExternalKms") ?? "http://encdec-deployment.encdec-service:8080/api/GetEncrypted" },
+                    { "ExternalGcatch", Environment.GetEnvironmentVariable("ExternalGcatch") ?? "http://192.168.242.43:9010" }
+                };
+                // 將 API 基礎網址注入到 DI 容器中
+                builder.Services.AddSingleton(apiBaseUrls);
+
+                // 註冊 HttpClient 並根據 API 名稱設定 BaseAddress
+                foreach (var api in apiBaseUrls)
+                {
+                    builder.Services.AddHttpClient(api.Key, client =>
+                    {
+                        client.BaseAddress = new Uri(api.Value);
+                    });
+                }
+
+                builder.Services.AddHttpClient("APIM", client =>
+                {
+                    client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("APIM_URL"));
+
+                }).ConfigurePrimaryHttpMessageHandler(() =>
+                {
+                    return new HttpClientHandler
+                    {
+                        ServerCertificateCustomValidationCallback = (message, cert, chain, SslPolicyErrors) => true
+                    };
+                });
+
+                builder.Services.AddValidatorPipeline(typeof(Program).Assembly);
+
+                // Swagger
+                Assembly assembly = Assembly.GetExecutingAssembly();
+                builder.Services.AddSwaggerGen(c =>
+                {
+                    c.SwaggerDoc("v1", new OpenApiInfo { Title = "IAMNC API", Version = "v1" });
+                    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                    {
+                        Description = "應用系統權限管控子系統\r\n",
+                        Name = "Authorization",
+                        In = ParameterLocation.Header,
+                        Type = SecuritySchemeType.Http,
+                        Scheme = "bearer",
+                        BearerFormat = "JWT"
+                    });
+                    c.AddSecurityRequirement(new OpenApiSecurityRequirement {
+                        {
+                            new OpenApiSecurityScheme {
+                                Reference = new OpenApiReference {
+                                    Type = ReferenceType.SecurityScheme,
+                                    Id = "Bearer"
+                                }
+                            },
+                            new string[] {}
+                        }
+                    });
+
+                    var xmlFile = $"{assembly.GetName().Name}.xml";
+                    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+                    c.IncludeXmlComments(xmlPath);
+                });
+                
+                // 如果 IAMNC 有 Example，可以比照 IPAVC
+                // builder.Services.AddSwaggerExamplesFromAssemblyOf<Program>();
+
+                // ========================================
+                // === DBCCC 資料庫連線管理服務註冊 ===
+                // ========================================
+                // 透過 Keycloak 動態取得資料庫連線資訊
+                builder.Services.AddSingleton<IDbTokenService, DbTokenService>();
+                builder.Services.AddSingleton<ConnectionSecrets>();
+                builder.Services.AddHostedService<ConnectionService>();
+                
+                // === 連線字串提供者 (統一管理所有連線字串) ===
+                builder.Services.AddScoped<ConnectionStringProvider>();
+
+                // ========================================
+                // === Oracle 資料庫註冊  ===
+                // ========================================
+                builder.Services.AddSingleton<IOracleDbContext, OracleDbContext>();
+               
+                // Cache
+                builder.Services.AddScoped<IGCacheContext, GCacheContext>();
+                builder.Services.AddMemoryCache();
+                
+                // === Service 註冊 ===
+                builder.Services.Scan(scan =>
+                scan.FromAssemblyOf<Program>()
+                .AddClasses(classes => classes.Where(type => type.Name.EndsWith("Service")))
+                .AsImplementedInterfaces()
+                .WithScopedLifetime()
+                .AddClasses(classes => classes.Where(type => type.Name.EndsWith("Repository")))
+                .AsImplementedInterfaces()
+                .WithScopedLifetime()
+                );
+
+                // builder.Services.AddScoped<IIAMNC1010Service, IAMNC1010N01Service>();
+                // builder.Services.AddScoped<IIAMNC1020Service, IAMNC1020N01Service>();
+                // builder.Services.AddScoped<IIAMNC1030Service, IAMNC1030N01Service>();
+                // builder.Services.AddScoped<IIAMNC1031Service, IAMNC1031N01Service>();
+                // builder.Services.AddScoped<IIAMNC1040Service, IAMNC1040N01Service>();
+                // builder.Services.AddScoped<IIAMNC1050Service, IAMNC1050N01Service>();
+                // builder.Services.AddScoped<IIAMNC2010Service, IAMNC2010N01Service>();
+                // builder.Services.AddScoped<IIAMNC2020Service, IAMNC2020N01Service>();
+                // builder.Services.AddScoped<IIAMNC2030Service, IAMNC2030N01Service>();
+                // builder.Services.AddScoped<IIAMNC2040Service, IAMNC2040N01Service>();
+                // builder.Services.AddScoped<IIAMNC2050Service, IAMNC2050N01Service>();
+                // builder.Services.AddScoped<IIAMNC2060Service, IAMNC2060N01Service>();
+                // builder.Services.AddScoped<IIAMNC3000Service, IAMNC3000N01Service>();
+                // builder.Services.AddScoped<IIAMNC3001Service, IAMNC3001N01Service>();
+                // builder.Services.AddScoped<IIAMNC3020Service, IAMNC3020N01Service>();
+                // builder.Services.AddScoped<IIAMNC3030Service, IAMNC3030N01Service>();
+                // builder.Services.AddScoped<IIAMNC3040Service, IAMNC3040N01Service>();
+                // builder.Services.AddScoped<IIAMNC3050Service, IAMNC3050N01Service>();
+                // builder.Services.AddScoped<IIAMNC3060Service, IAMNC3060N01Service>();
+                // builder.Services.AddScoped<IIAMNC4010Service, IAMNC4010N01Service>();
+                // builder.Services.AddScoped<IIAMNC4020Service, IAMNC4020N01Service>();
+                // builder.Services.AddScoped<IIAMNC4030Service, IAMNC4030N01Service>();
+                // builder.Services.AddScoped<IIAMNCFlowLibService, IAMNCFlowLibService>();
+                // builder.Services.AddScoped<IIAMCommonService, IAMCommonService>();
+                // builder.Services.AddScoped<IMenuService, MenuService>();
+
+                // === Repository 註冊 ===
+                // builder.Services.AddScoped<IIAMNC1010N01Repository, IAMNC1010N01Repository>();
+                // builder.Services.AddScoped<IIAMNC1020N01Repository, IAMNC1020N01Repository>();
+                // builder.Services.AddScoped<IIAMNC1030N01Repository, IAMNC1030N01Repository>();
+                // builder.Services.AddScoped<IIAMNC1031N01Repository, IAMNC1031N01Repository>();
+                // builder.Services.AddScoped<IIAMNC1040N01Repository, IAMNC1040N01Repository>();
+                // builder.Services.AddScoped<IIAMNC1050N01Repository, IAMNC1050N01Repository>();
+                // builder.Services.AddScoped<IIAMNC2010N01Repository, IAMNC2010N01Repository>();
+                // builder.Services.AddScoped<IIAMNC2020N01Repository, IAMNC2020N01Repository>();
+                // builder.Services.AddScoped<IIAMNC2030N01Repository, IAMNC2030N01Repository>();
+                // builder.Services.AddScoped<IIAMNC2040N01Repository, IAMNC2040N01Repository>();
+                // builder.Services.AddScoped<IIAMNC2050N01Repository, IAMNC2050N01Repository>();
+                // builder.Services.AddScoped<IIAMNC2060N01Repository, IAMNC2060N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3000N01Repository, IAMNC3000N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3001N01Repository, IAMNC3001N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3020N01Repository, IAMNC3020N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3030N01Repository, IAMNC3030N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3040N01Repository, IAMNC3040N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3050N01Repository, IAMNC3050N01Repository>();
+                // builder.Services.AddScoped<IIAMNC3060N01Repository, IAMNC3060N01Repository>();
+                // builder.Services.AddScoped<IIAMNC4010N01Repository, IAMNC4010N01Repository>();
+                // builder.Services.AddScoped<IIAMNC4020N01Repository, IAMNC4020N01Repository>();
+                // builder.Services.AddScoped<IIAMNC4030N01Repository, IAMNC4030N01Repository>();
+                // builder.Services.AddScoped<IIAMCommonRepository, IAMCommonRepository>();
+                // builder.Services.AddScoped<IIAMNCFlowLibRepository, IAMNCFlowLibRepository>();
+                // builder.Services.AddScoped<IMenuRepository, MenuRepository>();
+
+                // Helper
+                builder.Services.AddScoped<IDateExtentions, DateExtentions>();
+                builder.Services.AddScoped<IKmsRepository, KmsRepository>();
+                builder.Services.AddScoped<IOracleTracingHelper, OracleTracingHelper>();
+                builder.Services.AddScoped<IDictionaryToEntityHelper, DictionaryToEntityHelper>();
+                builder.Services.AddScoped<IPxxtCodeRepository, PxxtCodeRepository>();
+                builder.Services.AddScoped<IUserInfoServiceHelper, UserInfoServiceHelper>();
+
+                // Controllers + ModelState 統一錯誤格式（比照 IPAVC）
+                builder.Services.AddControllers()
+                    .ConfigureApiBehaviorOptions(options =>
+                    {
+                        options.InvalidModelStateResponseFactory = context =>{
+                               var errors = context.ModelState
+                                .Where(e => e.Value.Errors.Count > 0)
+                                .Select(e =>
+                                    e.Value.Errors.Select(x => x.ErrorMessage)
+                                    .FirstOrDefault()
+                                )
+                                .FirstOrDefault();
+
+                            var result = new ApiResponseVM<object>
+                            {
+                                Success = false,
+                                Message = errors
+                            };
+                            return new BadRequestObjectResult(result);
+                        };
+                    });
+
+                // ========================================
+                // === JTR Token 請求配置 (S3 服務認證) ===
+                // ========================================
+                // Med3Core.JTR.Common.Services.TokenService 需要此配置才能連線 Keycloak
+                builder.Services.AddKeyedSingleton("APIM", new TokenRequestDto()
+                {
+                    grant_type = "client_credentials",
+                    scope = Environment.GetEnvironmentVariable("S3KeycloakScope"),
+                    client_id = Environment.GetEnvironmentVariable("S3KeycloakClientId"),
+                    client_secret = Environment.GetEnvironmentVariable("S3KeycloakClientSecret"),
+                    keycloakUrl = Environment.GetEnvironmentVariable("KeycloakUrl"),
+                });
+
+                Console.WriteLine("TokenRequestDto (APIM) 已註冊");
+                Console.WriteLine($"   - KeycloakUrl: {Environment.GetEnvironmentVariable("KeycloakUrl")}");
+                Console.WriteLine($"   - ClientId: {Environment.GetEnvironmentVariable("S3KeycloakClientId")}");
+                Console.WriteLine($"   - Scope: {Environment.GetEnvironmentVariable("S3KeycloakScope")}");
+
+                // ========================================
+                // === JTR Token 服務註冊 (S3 服務依賴項) ===
+                // ========================================
+
+                // Med3Core.IEACC1101.Common.FileAccessManagerFactory 需要 TokenService
+                // 判斷是否需要略過 SSL 憑證驗證
+                // 1. 開發環境自動略過
+                // 2. 或環境變數 IS_BYPASS_TLS = "Y" (K8s 內部通訊)
+
+                // ========================================
+                // === S3 檔案上傳下載服務註冊 (Med3Core.IEACC1101.Common) ===
+                // ========================================
+
+                #region S3 檔案上傳下載相關設定 (Med3Core.IEACC1101.Common)
+
+                builder.Services.AddHttpClient<FileAccessManagerFactory>(client =>
+                {
+                    client.Timeout = Timeout.InfiniteTimeSpan;
+                    })
+                    .ConfigurePrimaryHttpMessageHandler(() =>
+                    {
+                        bool bypassSsl = builder.Environment.IsDevelopment()
+                        || Environment.GetEnvironmentVariable("IS_BYPASS_TLS") == "Y";
+                        if (bypassSsl)
+                        {
+                            return new HttpClientHandler
+                            {
+                                ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+                                };
+                        }
+                    return new SocketsHttpHandler
+                    {
+                        MaxConnectionsPerServer = 64,
+                        PooledConnectionLifetime = TimeSpan.FromMinutes(3),
+                        PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
+                        KeepAlivePingDelay = TimeSpan.FromSeconds(30),
+                        KeepAlivePingTimeout = TimeSpan.FromSeconds(15),
+                        KeepAlivePingPolicy = HttpKeepAlivePingPolicy.Always
+                    };
+                });               
+                #endregion
+
+                builder.Services.AddFluentValidation();
+                builder.Services.AddEndpointsApiExplorer();
+
+                builder.Services.AddRouting(options =>
+                {
+                    options.LowercaseUrls = true;
+                });
+
+                var app = builder.Build();
+
+                // ----------------------------------------------------
+                // ⭐ 正確的 Middleware pipeline
+                // ----------------------------------------------------
+
+                app.UseRouting();
+                
+                // CORS 必須在 routing 之後
+                app.UseCors("AllowAny");
+                app.UseHttpsRedirection();   
+                app.UseAuthentication();
+                app.UseAuthorization();
+                
+                // NLog MDC 必須放在比較前面
+                app.UseMiddleware<NLogMdcMiddleware>();
+
+                // ----------------------------------------------------
+                // 統一錯誤處理（兩層）
+                // ----------------------------------------------------  
+                // 第一層：統一格式的錯誤輸出（Err_GlobalExceptionMiddleware）
+
+                app.UseMiddleware<Err_GlobalExceptionMiddleware>();
+                
+                // // 第二層：全域未處理例外（handler）
+                // app.Use(async (context, next) =>
+                // {
+                //     try
+                //     {
+                //         await next();
+                //     }
+                //     catch (Exception ex)
+                //     {
+                //         _logger.Error(ex.ToString(),
+                //             $"Unhandled exception caught in global middleware handler path:{context.Request.Path}");
+                //         throw;
+                //     }
+                // });
+
+                app.UseMiddleware<ValidationErrorLoggingMiddleware>();
+                
+                // Configure the HTTP request pipeline.
+                if (app.Environment.IsDevelopment() || EnvKey.EnableSwagger.GetEnvValue() == "TRUE")
+                {
+                    app.UseSwagger(options =>
+                        options.RouteTemplate = "iamncapi/swagger/{documentName}/swagger.json");
+
+                    app.UseSwaggerUI(options =>
+                    {
+                        options.RoutePrefix = "iamncapi/swagger";
+                        options.SwaggerEndpoint("v1/swagger.json", "iamncapi");
+                    });
+                }
+
+                app.MapControllers();
+
+                Console.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Application started successfully!");
+                Console.WriteLine($"Listening on: {Environment.GetEnvironmentVariable("ASPNETCORE_URLS")}");
+
+                app.Run();
+
+                static void EnsureDirectories(IConfiguration configuration)
+                {
+                    var templateDir = Environment.GetEnvironmentVariable("TemplateFileDirctory")
+                                      ?? configuration["TemplateFileDirctory"]
+                                      ?? "/app/Template";
+
+                    if (!string.IsNullOrWhiteSpace(templateDir))
+                    {
+                        Directory.CreateDirectory(templateDir);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] FATAL ERROR during startup:");
+                Console.WriteLine(ex.ToString());
+                _logger?.Error(ex, "Application terminated unexpectedly");
+                throw;
+            }
+            finally
+            {
+                LogManager.Shutdown();
+            }
+        }
+    
+    void RegisterTokenService(IServiceCollection services, IHostEnvironment env)
+    {
+        bool bypass = env.IsDevelopment()
+        || Environment.GetEnvironmentVariable("IS_BYPASS_TLS") == "Y";
+        
+        services.AddHttpClient<TokenService>()
+        .ConfigurePrimaryHttpMessageHandler(() =>
+        {
+            if (bypass)
+                return new HttpClientHandler
+                {
+                    ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+                };
+
+            return new HttpClientHandler();
+        });
+        }
+    }
+}

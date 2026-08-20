@@ -1,0 +1,53 @@
+# ============================================================
+# IAMNC 外部開發 monorepo — 根層 .gitignore
+# 各子專案原有的 .gitignore 保持原樣不動，方便日後回推內部。
+# 這個檔案只補上「monorepo 才需要」與「本機開發產物」的排除規則。
+# ============================================================
+
+# --- macOS ---
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# --- 三個專案的重複副本與 7z 壓縮檔（176MB，已有 IAMNC-* 正本） ---
+source/
+
+# --- Visual Studio 本機狀態（含 Copilot 索引與對話紀錄，約 30MB） ---
+**/.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# --- .NET 建置產物 ---
+**/bin/
+**/obj/
+**/[Dd]ebug/
+**/[Rr]elease/
+
+# --- Node ---
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/coverage/
+**/.cacheDir/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- 日誌 ---
+*.log
+nlog-internil.log
+logs/
+
+# --- 本機開發專用（不進版控，內部環境也不需要） ---
+local/.env.local
+local/secrets-original/
+
+# --- 測試與工具產物 ---
+**/test-results/
+**/.nyc_output/
+*.tsbuildinfo
+components.d.ts

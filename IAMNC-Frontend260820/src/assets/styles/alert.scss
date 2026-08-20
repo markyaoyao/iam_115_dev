@@ -1,0 +1,150 @@
+
+.alert_default {
+    position: fixed;
+    z-index: 999;
+    top: 0%;
+    left: 0%;
+    width: 100vw;
+    margin-left: 0px;
+    height: 100vh;
+    background-color: #1610108a;
+
+    .alert_default_main {
+        width: 550px;
+        background-color: white;
+        margin: 100px auto;
+        border-radius: 8px;
+        padding: 25px;
+        &.base_bg {
+            background-color: #ffffff7d;
+        }
+        .alert_default_body{
+            margin-top: 25px;
+            border-top:1px solid #0f6e75;
+            img{
+                width: 100%;
+            }
+            .date,.content{
+                letter-spacing: 1px;
+            }
+            .date{
+                margin-top: 25px;
+                text-align: right;
+                font-size: .8rem;  
+            }
+            .content{
+                margin-top: 25px;
+            }
+
+        }
+        .alert_default_header {
+            display: flex;
+            justify-content: flex-end;
+
+            i {
+                display: flex;
+                justify-content: flex-end;
+            }
+        }
+    }
+}
+.modal-backdrop{
+        background-color: #dee2e6;
+}
+@media (width<=767px) {
+    .modal {
+        .alert_default_main {
+            width: 90%;
+            max-width: 90%;
+            padding: 4%;
+        }
+    }
+}
+
+@media (width<=360px) {
+    .modal {
+        .alert_default_main {
+            width: 85%;
+            max-width: 85%;
+        }
+    }
+}
+
+
+//base_message_alert
+$icon-font-size:1.5rem;
+.base_message_alert {
+    position: fixed;
+    z-index: 999;
+    top: 0%;
+    left: 0%;
+    width: 100vw;
+    margin-left: 0px;
+    height: 100vh;
+    background-color: transparent;
+    &.base_bg{
+        background-color: #f9f9f9a3;
+    }
+    .base_message_alert_main {
+        width: 150px;
+        background-color: white;
+        border:1px solid #ddd;
+        margin: 100px auto;
+        border-radius: 4px;
+        padding: 5px;
+        box-shadow: 1px 1px 1px 0.25rem rgba(26, 135, 84, 0.1411764706);
+        .alert_default_header{
+            display: flex;
+            justify-content: flex-end;
+        }
+        .base_message_alert_body{
+           display: flex;
+           justify-content: center;
+           line-height:  $icon-font-size;
+           margin-bottom: 25px;
+           i{
+            font-size: $icon-font-size;
+            display: flex;
+            align-items: center;
+            margin-right: 6px;
+           }
+           .warn_content{
+                display: flex;
+                justify-content: center;
+                flex-direction: column;
+           }
+           .btn{
+                i{
+                    font-size: 1rem;
+                    display: inline-block;
+                    margin-right: 0px;
+                }
+           }
+        }
+
+        .alert_default_footer{
+            display: flex;
+            justify-content: center;
+        }
+    }
+}
+
+@media (width<=767px) {
+    .modal {
+        .alert_default_main {
+            width: 90%;
+            max-width: 90%;
+            padding: 4%;
+        }
+    }
+}
+
+@media (width<=360px) {
+    .modal {
+        .alert_default_main {
+            width: 85%;
+            max-width: 85%;
+        }
+    }
+}
+

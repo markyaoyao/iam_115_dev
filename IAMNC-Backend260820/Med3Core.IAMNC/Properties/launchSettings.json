@@ -1,0 +1,93 @@
+{
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "iamncapi/swagger",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "PgmId": "Med3Core.IAMNC.Service",
+        "BusCode": "IAMNC",
+        "CORS_ALLOWED_ORIGINS": "http://192.168.242.26:4317",
+        "logDirectory": "D:/Logs",
+        "kafkaBroker": "192.168.242.59:9092",
+        "kafkaTopic_aplog": "aplog",
+        "kafkaTopic_auditlog": "auditlog",
+        "KeycloakUrl": "https://med3keycloakdev.intra.nhi.gov.tw/realms/NHI/protocol/openid-connect/token",
+        "JAEGER_HOST": "192.168.242.26",
+        "JAEGER_PORT": "6831",
+        "OTLP_ENDPOINT": "http://192.168.242.26:4317",
+        "OPENTELEMENTRY_SERVERNAME": "IAMNC-API",
+        "OPENTELEMENTRY_RESOURCE": "IAMNC",
+        "ExternalKms": "https://med3apimddev.intra.nhi.gov.tw",
+        "ExternalGcatch": "https://med3apimddev.intra.nhi.gov.tw/dmpvj9501m01",
+        "KONG_CLIENT": "kongclient",
+        "KONG_SCOPE": "profile",
+        "KONG_CLIENT_SECRET": "__REDACTED_KONG_CLIENT_SECRET__",
+        "ENABLE_SWAGGER": "TRUE",
+        "grant_type": "client_credentials",
+        "scope": "iamnc-scope",
+        "client_id": "iamnc-client",
+        "client_secret": "__REDACTED_CLIENT_SECRET__",
+        "oracle_connection": "Data Source=(DESCRIPTION = (ADDRESS_LIST = (ADDRESS = (PROTOCOL = TCP)(HOST = 192.168.242.58)(PORT = 1521))) (CONNECT_DATA = (SERVICE_NAME = O3HMDEV)));User ID=nhi_admin;Password=__REDACTED_ORACLE_PASSWORD__",
+        "TemplateFileDirctory": "D:\\ImsFile\\Template",
+        "AttachmentFileDirctory": "D:\\ImsFile\\Attachment",
+        "APIM_URL": "https://med3apimddev.intra.nhi.gov.tw/",
+        "IS_BYPASS_TLS": "Y",
+        "DBAPI_BASEURL": "https://med3appdev.intra.nhi.gov.tw/",
+        "KafkaPath": "dmpvj9001m01/api/send/KafkaSender",
+        "S3KeycloakClientSecret": "__REDACTED_S3_CLIENT_SECRET__",
+        "S3ApiUrl": "https://med3apimddev.intra.nhi.gov.tw/IEACC1103N01",
+        "S3KeycloakClientId": "ieawc-client",
+        "S3KeycloakScope": "ieawc-scope",
+        "TKC_NAME": "T",
+        "networkSegment": "INTRA",
+        "map_Oracle3": "IAM-O3HM",
+        "RouterFilePath": "D:\\RouterSetting",
+        "Redisconnection": "192.168.84.74:6379,abortConnect=false,password=__REDACTED_REDIS_PASSWORD__,defaultDatabase=0",
+        "ENABLE_API_VERSION": "FALSE",
+        "ENABLE_API_TIMESTAMP": "TRUE"
+      },
+      "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:7266"
+    },
+    "https": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "iamncapi/swagger",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "dotnetRunMessages": true,
+      "applicationUrl": "https://localhost:7267;http://localhost:5089"
+    },
+    "IIS Express": {
+      "commandName": "IISExpress",
+      "launchBrowser": true,
+      "launchUrl": "iamncapi/swagger",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "Container (Dockerfile)": {
+      "commandName": "Docker",
+      "launchBrowser": true,
+      "launchUrl": "{Scheme}://{ServiceHost}:{ServicePort}/iamncapi/swagger",
+      "environmentVariables": {
+        "ASPNETCORE_HTTPS_PORTS": "8081",
+        "ASPNETCORE_HTTP_PORTS": "8080"
+      },
+      "publishAllPorts": true,
+      "useSSL": true
+    }
+  },
+  "$schema": "http://json.schemastore.org/launchsettings.json",
+  "iisSettings": {
+    "windowsAuthentication": false,
+    "anonymousAuthentication": true,
+    "iisExpress": {
+      "applicationUrl": "http://localhost:55028",
+      "sslPort": 44358
+    }
+  }
+}

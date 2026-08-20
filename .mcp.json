@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "sqlcl": {
+      "type": "stdio",
+      "command": "/bin/bash",
+      "args": [
+        "/Users/markyaoyao/.vscode/extensions/oracle.sql-developer-25.4.1-darwin-arm64/dbtools/sqlcl/bin/sql",
+        "-mcp"
+      ],
+      "env": {
+        "JAVA_HOME": "/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home",
+        "PATH": "/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      }
+    }
+  }
+}

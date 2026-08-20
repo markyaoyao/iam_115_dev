@@ -1,0 +1,52 @@
+﻿namespace Med3Core.IAMNC.Business.Queries.IAMNC1031
+{
+    /// <summary>
+    /// 角色功能對照查詢物件
+    /// </summary>
+    public class RoleFunctionQuery
+    {
+        /// <summary>
+        /// 系統代碼
+        /// </summary>
+        public string SystemId { get; set; } = string.Empty;
+        /// <summary>
+        /// 角色代碼
+        /// </summary>
+        public string RoleId { get; set; } = string.Empty;
+        /// <summary>
+        /// 已選程式功能清單 (格式: FUN_ID_TARGET_USER_MARK)
+        /// </summary>
+        public List<string> SelectedFunctions { get; set; } = new List<string>();
+        /// <summary>
+        /// 客戶端 IP 位址
+        /// </summary>
+        public string? ClientIpAddr { get; set; }
+    }
+
+    public class RoleFunctionByPermissionsQuery
+    {
+        /// <summary>
+        /// 系統代碼
+        /// </summary>
+        public string SystemId { get; set; } = string.Empty;
+        /// <summary>
+        /// 角色代碼
+        /// </summary>
+        public string RoleId { get; set; } = string.Empty;
+        /// <summary>
+        /// 已選程式功能清單 (格式: FUN_ID_TARGET_USER_MARK)
+        /// </summary>
+        public List<FunctionByPermissions> SelectedFunctionByPermissions { get; set; } = new List<FunctionByPermissions>();
+        /// <summary>
+        /// 客戶端 IP 位址
+        /// </summary>
+        public string? ClientIpAddr { get; set; }
+    }
+
+    public class FunctionByPermissions
+    {
+        public string FunId { get; set; } = string.Empty;
+
+        public List<string> SelectedPermissions { get; set; } = new List<string>();
+    }
+}

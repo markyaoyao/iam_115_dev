@@ -1,0 +1,148 @@
+//Grid
+$changeWidth: 20%;
+.left_content {
+  min-height: 100vh;
+  width: $changeWidth;
+  padding-left: 8px;
+  overflow: auto hidden;
+}
+.right_content {
+  width: calc(100% - $changeWidth);
+  //   background-image: url(../../../public@/assets/images/left_web_bg.jpg);
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.left_content {
+  &.openLeft {
+    width: $changeWidth;
+    margin-left: -$changeWidth;
+  }
+}
+.right_content {
+  &.openRight {
+    width: 100%;
+  }
+}
+@media screen and (width<=1820px) {
+  .left_content {
+    width: 23%;
+    &.openLeft {
+      width: 23%;
+      margin-left: -23%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 23%);
+  }
+}
+
+@media screen and (width<=1515px) {
+  .left_content {
+    width: 25%;
+    &.openLeft {
+      width: 25%;
+      margin-left: -25%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 25%);
+  }
+}
+@media screen and (width<=1390px) {
+  .left_content {
+    width: 26%;
+    &.openLeft {
+      width: 26%;
+      margin-left: -26%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 26%);
+  }
+}
+@media screen and (width<=1366px) {
+  .left_content {
+    width: 26%;
+    &.openLeft {
+      width: 26%;
+      margin-left: -26%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 26%);
+  }
+}
+@media screen and (width<=1340px) {
+  .left_content {
+    width: 28%;
+    &.openLeft {
+      width: 28%;
+      margin-left: -28%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 28%);
+  }
+}
+@media screen and (width<=1260px) {
+  .left_content {
+    width: 30%;
+    &.openLeft {
+      width: 30%;
+      margin-left: -30%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 30%);
+  }
+}
+
+@media screen and (width<=1080px) {
+  .left_content {
+    width: 33%;
+    &.openLeft {
+      width: 33%;
+      margin-left: -33%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 33%);
+  }
+}
+@media screen and (width<=1060px) {
+  .left_content {
+    width: 35%;
+    &.openLeft {
+      width: 35%;
+      margin-left: -35%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 35%);
+  }
+}
+@media screen and (width<=840px) {
+  .left_content {
+    width: 32%;
+    &.openLeft {
+      width: 32%;
+      margin-left: -32%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 32%);
+  }
+}
+@media screen and (width<=799px) {
+  .left_content {
+    width: 32%;
+    margin-left: -32%;
+    &.openLeft {
+      width: 32%;
+      margin-left: -32%;
+    }
+  }
+  .right_content {
+    width: calc(100% - 0%);
+  }
+}

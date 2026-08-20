@@ -1,0 +1,130 @@
+//最新消息
+.pageNews{
+    position: relative;
+    .right_content{
+        &.openRight{
+            .news_content{
+                 width: 97%;
+            }
+        }
+    }
+    .welcome{
+        color: #097b76;
+        font-size: 4rem;
+        font-family: Lato;
+        font-style: italic;
+        font-weight: 300;
+        text-align: left;
+        margin-top: -20px;
+        margin-left: 20px;
+    }
+    .nav{
+        .logo_content{
+            h1{
+                display: flex;
+                flex-direction: row;
+                img{
+                    height: 100px;
+                    width: auto;
+                }
+                div{
+                    color: #0f6e75;
+                    font-size: 1.7rem;
+                    margin-top: 22px;
+                }
+                .dev-text{
+                     color: #ff0000;
+                }
+            }
+        }
+        .login_btn_group{
+            align-items: flex-start;
+            margin-top: 20px;
+        }
+    }
+    .container-fluid{
+        display: flex;
+        position: absolute;     
+        padding: 0;
+        margin: 0;
+        overflow: hidden;
+        top:130px;
+        
+        .left_content{
+            border:1px solid #7bbdde;
+            border-radius: 10px;
+            .list-group {
+                &:first-child{
+                    border-radius: 10px 10px 0;
+                     .li{
+                    border-bottom: 1px solid #ced4d6;
+                    background-color: #e0f2f194;
+                    &.isClick{
+                        background: #116975;
+                        background: linear-gradient(90deg,rgba(17, 105, 117, 1) 0%, rgba(1, 140, 118, 1) 100%);
+                        &:first-child{
+                            border-radius: 10px 10px 0;
+                        }
+                    }
+                    }
+                }
+                .li{
+                    border-bottom: 1px solid #ced4d6;
+                    background-color: #e0f2f194;
+                    &.isClick{
+                        background: #116975;
+                        background: linear-gradient(90deg,rgba(17, 105, 117, 1) 0%, rgba(1, 140, 118, 1) 100%);
+                    }
+                }
+               
+            }
+            
+        }
+        .right_content{
+            margin-top: 130px;
+        }
+    }
+    .news_content{
+        width: 96%;
+        margin: 30px auto;
+        .title{
+            margin: 15px auto auto 2px;
+            color:#051f47;
+            font-size: 28px;
+            text-align: left;
+            border-bottom: 2px solid #8ae5e4;
+        }
+        .news_lists{
+            display: flex;
+            width: 100%;
+            min-height: 566px;
+            ul{
+                display: flex;
+                list-style: none;
+                flex-direction: column;
+                margin-left: 0px;
+                padding-inline-start: 0px;
+                width: 100%;
+            li{
+                border-bottom: 1px solid #ddd;
+                display: flex;
+                list-style: none;
+                padding: 15px 6px;
+                &.active{
+                    border:1px solid #ddd;
+                    background-color: white;
+                    box-shadow: 2px 2px 2px 1px rgba(0, 0, 0, 0.2);
+                }
+                .news_subject{
+                    display: flex;
+                    margin-left: 25px;
+                    text-align: left;
+                    .important{
+                        color:red
+                    }
+                }
+            } 
+            }
+        }
+    }
+}

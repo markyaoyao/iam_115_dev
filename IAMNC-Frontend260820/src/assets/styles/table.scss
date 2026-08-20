@@ -1,0 +1,47 @@
+.table{
+    thead{
+        tr{
+            th{
+                background-color: #065f63;
+                color: #fff;
+                white-space: nowrap;
+            }
+        }
+    }
+     tr{
+            td{
+             .btn{
+                border-radius: 8px;
+                width: 80px;
+                margin: auto;
+                height: 32px;
+             }
+            }
+        }
+
+        tfoot{
+            th,td{
+                background-color: #fff;
+                border-bottom: 3px solid #065f63;
+            }
+        }
+}
+
+.case_btn_group{
+    .table{
+        width: 95%;
+    }
+
+}
+.table_content{
+    display: flex;
+    flex-direction: column;
+    .table{
+       
+        width: 95%;
+    }
+    .pagination_content{
+        display: flex;
+        justify-content: center;
+    }
+}

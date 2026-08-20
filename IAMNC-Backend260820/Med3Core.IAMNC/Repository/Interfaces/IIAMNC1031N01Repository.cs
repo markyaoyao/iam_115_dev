@@ -1,0 +1,80 @@
+using Med3Core.IAMNC.Business.Models.Dtos.IAMNC1031;
+using Med3Core.IAMNC.Business.Queries.IAMNC1031;
+using Med3Core.IAMNC.Domain.Entity;
+
+namespace Med3Core.IAMNC.Repository.Interfaces
+{
+    public interface IIAMNC1031N01Repository
+    {
+        //Task<IEnumerable<RoleEntity>> GetRoles(string systemId);
+
+        #region Function Management
+        /// <summary>
+        /// 取得首層目錄清單
+        /// </summary>
+        /// <param name="systemId">系統代碼</param>
+        /// <returns></returns>
+        Task<IEnumerable<FunctionEntity>> GetFirstFolders(string systemId);
+
+        /// <summary>
+        /// 根據父功能ID查詢子功能（使用 SQL 遞迴 CTE）
+        /// </summary>
+        /// <param name="systemId">系統代碼</param>
+        /// <param name="firstFolderId">父功能ID（起點功能代碼）</param>
+        /// <returns>功能樹（包含起點及其所有子節點）</returns>
+        Task<IEnumerable<FunctionEntity>> GetFunctionsByParent(string systemId, string firstFolderId);
+
+        /// <summary>
+        /// 取得已選程式功能清單（含功能詳細資料）
+        /// </summary>
+        /// <param name="systemId">系統代碼</param>
+        /// <param name="roleId">角色代碼</param>
+        /// <returns>已選功能清單（包含 FUN_ID, FUN_NAME, TARGET_USER_MARK）</returns>
+        Task<IEnumerable<FunctionEntity>> GetSelectedFunctions(string systemId, string roleId);
+        #endregion
+
+        #region Role Function Operations
+        /// <summary>
+        /// 更新角色程式功能對照
+        /// </summary>
+        /// <param name="query">角色功能對照查詢物件</param>
+        /// <returns></returns>
+        Task<bool> UpdateRoleFunctions(RoleFunctionQuery query, string loginUserId);
+
+        #endregion
+
+        #region Import Functions
+        /// <summary>
+        /// 取得匯入初始資料
+        /// </summary>
+        /// <param name="systemId">系統代碼</param>
+        /// <returns></returns>
+        Task<IEnumerable<FunctionEntity>> GetAllFunctionsForImport(string systemId);
+
+        /// <summary>
+        /// 批次匯入角色功能對照
+        /// </summary>
+        /// <param name="importList">已解析的匯入資料清單</param>
+        /// <param name="systemId">系統代碼</param>
+        /// <param name="userId">操作使用者代碼</param>
+        /// <returns></returns>
+        Task<int> ImportRoleFunctions(List<ImportRowDto> importList, string systemId, string userId);
+        #endregion
+
+        #region 新-Import Functions(含按鈕權限)
+        Task<IEnumerable<string>> GetFunctionsBusCode(string systemCode);
+        Task<IEnumerable<FunctionEntityDto>> GetFunctionsByPermissions(GetFunctionsQuery query, string branchCode);
+        Task<IEnumerable<FunctionsPermissionsDto>> GetSelectedFunctionsByPermissions(GetFunctionsQuery query);
+        
+        /// <summary>
+        /// 根據已授權的功能ID清單，查詢這些功能在ICMCO_CODE中的所有按鈕權限定義
+        /// </summary>
+        /// <param name="authorizedFunctionIds">已授權的功能ID清單</param>
+        /// <param name="systemCode">系統代碼</param>
+        /// <returns>功能與按鈕權限定義清單</returns>
+        Task<IEnumerable<FunctionEntityDto>> GetButtonPermissionsByFunctionIds(List<string> authorizedFunctionIds, string systemCode);
+        
+        Task<bool> UpdateRoleFunctionsButton(RoleFunctionByPermissionsQuery query, string LoginUserId);
+        #endregion
+    }
+}

@@ -1,0 +1,9 @@
+Dockerfile
+node_modules
+.dockeringore
+bin
+obj
+*.tar
+*.bat
+*.sln
+*.sh

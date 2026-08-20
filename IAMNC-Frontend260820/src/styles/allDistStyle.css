@@ -1,0 +1,570 @@
+.main_content {
+  padding-top: 20px;
+  background-color: #fff;
+}
+
+.main_content .base_form {
+  width: 98%;
+  margin: auto;
+  flex-wrap: wrap;
+}
+
+.title_area {
+  position: relative;
+  line-height: 1.5;
+  padding-left: 30px;
+}
+
+.title_area:after {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 60px;
+  background-color: #116975;
+  top: -3px;
+  left: 12px;
+}
+
+.nav-tabs {
+  border-bottom: 0px solid transparent;
+}
+
+.tab-content {
+  width: 95%;
+  margin: auto;
+}
+
+.default_content {
+  display: flex;
+  flex-direction: column;
+  padding: 0 30px 0 0;
+}
+
+.default_content .title {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  margin-bottom: 25px;
+}
+
+.default_content .btn_confirm {
+  margin-left: 8px;
+  height: 38px;
+}
+
+.diffent_content,
+.consult_diffent_content {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.diffent_content_al {
+  display: flex;
+  width: 50%;
+}
+
+.default_content_b_form,
+.default_content_c_form {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.default_content_b_form .textarea_content,
+.default_content_c_form .textarea_content,
+.default_content_b_form .textarea_content .b-form-group,
+.default_content_c_form .textarea_content .b-form-group {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+}
+
+.default_content_b_form .textarea_content .b-form-group .form-control,
+.default_content_c_form .textarea_content .b-form-group .form-control {
+  height: 150px;
+}
+
+.default_content_b_form .b-form-group,
+.default_content_b_form .radio,
+.default_content_c_form .b-form-group,
+.default_content_c_form .radio {
+  display: flex;
+  width: 33.3%;
+}
+
+.default_content_b_form .b-form-group .form-label,
+.default_content_b_form .radio .form-label,
+.default_content_c_form .b-form-group .form-label,
+.default_content_c_form .radio .form-label {
+  width: 120px;
+}
+
+.default_content_b_form .b-form-group .form-check,
+.default_content_b_form .radio .form-check,
+.default_content_c_form .b-form-group .form-check,
+.default_content_c_form .radio .form-check {
+  display: flex;
+  margin-bottom: 0rem;
+  margin-top: 8px;
+}
+
+.default_content_b_form .b-form-group .d-block,
+.default_content_b_form .radio .d-block,
+.default_content_c_form .b-form-group .d-block,
+.default_content_c_form .radio .d-block {
+  line-height: 42px;
+  margin-right: 15px;
+}
+
+.default_content_b_form .b-form-group .form-control,
+.default_content_c_form .b-form-group .form-control {
+  height: 38px;
+}
+
+.default_content_b_form .b-form-group .btn,
+.default_content_c_form .b-form-group .btn {
+  height: 38px;
+  margin-left: 10px;
+}
+
+.default_content_b_form .b-form-group.apply_Address,
+.default_content_c_form .b-form-group.apply_Address {
+  width: 65.6%;
+  margin-left: 15px;
+}
+
+.default_content_b_form .b-form-group.apply_Email,
+.default_content_b_form .b-form-group.apply_Id,
+.default_content_c_form .b-form-group.apply_Email,
+.default_content_c_form .b-form-group.apply_Id {
+  flex-wrap: wrap;
+}
+
+.default_content_b_form .b-form-group.apply_Email .form-label,
+.default_content_b_form .b-form-group.apply_Id .form-label,
+.default_content_c_form .b-form-group.apply_Email .form-label,
+.default_content_c_form .b-form-group.apply_Id .form-label {
+  margin-right: 0;
+  width: 105px;
+}
+
+.default_content_b_form .b-form-group.apply_Email .form-control,
+.default_content_b_form .b-form-group.apply_Id .form-control,
+.default_content_c_form .b-form-group.apply_Email .form-control,
+.default_content_c_form .b-form-group.apply_Id .form-control {
+  width: calc(100% - 105px);
+}
+
+.default_content_b_form .b-form-group.apply_Email .form-control.error,
+.default_content_b_form .b-form-group.apply_Id .form-control.error,
+.default_content_c_form .b-form-group.apply_Email .form-control.error,
+.default_content_c_form .b-form-group.apply_Id .form-control.error {
+  border-color: red;
+}
+
+.default_content_b_form .b-form-group.apply_Email .error_message,
+.default_content_b_form .b-form-group.apply_Id .error_message,
+.default_content_c_form .b-form-group.apply_Email .error_message,
+.default_content_c_form .b-form-group.apply_Id .error_message {
+  margin-left: 105px;
+  margin-top: -10px;
+}
+
+.default_content_b_form .b-form-group.apply_UserName .form-label,
+.default_content_c_form .b-form-group.apply_UserName .form-label {
+  margin-right: 40px;
+  text-align: right;
+}
+
+.default_content_b_form .b-form-group.client_Name .form-check,
+.default_content_c_form .b-form-group.client_Name .form-check {
+  margin-left: 8px;
+}
+
+.default_content_c_form .b-form-group {
+  width: 50%;
+}
+
+.btn-group-md {
+  display: flex;
+}
+
+.btn-group-md .form-control {
+  display: flex;
+  width: 200px;
+}
+
+.assistItem_content {
+  display: flex;
+  width: 100%;
+}
+
+.assistItem_content .b-form-group .form-label {
+  margin-right: 15px;
+  padding-bottom: 0;
+  line-height: 40px;
+}
+
+.processSituation_area,
+.processStatus_flex {
+  display: flex;
+  width: 100%;
+}
+
+.processSituation_area {
+  flex-wrap: wrap;
+}
+
+.processStatus_flex {
+  position: relative;
+  margin-top: 25px;
+}
+
+.processStatus_flex .b-form-group {
+  width: 100%;
+}
+
+.processStatus_flex .b-form-group .form-control {
+  display: flex;
+  width: 35%;
+  height: 38px;
+}
+
+.processStatus_flex .b-form-group .form-select {
+  display: flex;
+  width: 65%;
+  margin-left: 25px;
+}
+
+.processStatus_flex .b-form-group:after {
+  content: '/';
+  position: absolute;
+  left: 40.6%;
+  top: 6px;
+  color: #333;
+  z-index: 999;
+}
+
+.btn_group {
+  display: flex;
+  justify-content: center;
+  margin: auto;
+}
+
+.btn_group div,
+.btn_group div .btn {
+  display: flex;
+}
+
+.d-block {
+  width: 180px;
+}
+
+.default_b_form .b-form-group {
+  display: flex;
+  width: 33.3%;
+}
+
+.default_b_form .b-form-group .form-label {
+  margin-bottom: 0.2rem;
+  width: 180px;
+}
+
+.default_b_form .b-form-group .form-label.d-block,
+.default_b_form .b-form-group .d-block {
+  width: 180px;
+}
+
+.default_b_form .b-form-group .form-select {
+  margin-top: 8px;
+}
+
+.default_b_form .radio {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.default_b_form .radio .form-label {
+  margin-bottom: 0.2rem;
+}
+
+.default_b_form .radio .form-label.d-block {
+  width: 122px;
+}
+
+.default_b_form .text_area {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.default_b_form .text_area .form-label.d-block {
+  width: 125px;
+}
+
+@media screen and (width <= 1440px) {
+  .default_b_form .b-form-group {
+    width: 50%;
+  }
+}
+
+.d-block {
+  width: 110px;
+}
+
+.default_b_form_8 {
+  padding-bottom: 100px;
+}
+
+.default_b_form_8 .b-form-group {
+  display: flex;
+  width: 50%;
+  height: 72px;
+}
+
+.default_b_form_8 .b-form-group .form-label {
+  margin-bottom: 0.2rem;
+  width: 110px;
+}
+
+.default_b_form_8 .b-form-group .form-label.d-block,
+.default_b_form_8 .b-form-group .d-block {
+  width: 110px;
+}
+
+.default_b_form_8 .b-form-group .form-select {
+  margin-top: 8px;
+}
+
+.default_b_form_8 .radio {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.default_b_form_8 .radio .form-label {
+  margin-bottom: 0.2rem;
+}
+
+.default_b_form_8 .radio .form-label.d-block {
+  width: 90px;
+}
+
+.default_b_form_8 .text_area {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.default_b_form_8 .text_area .form-label.d-block {
+  width: 125px;
+}
+
+.default_b_form_8 .season_dropdown .form-select {
+  margin-left: 110px;
+}
+
+.default_b_form_8 .show_branch {
+  display: flex;
+  width: 100%;
+}
+
+@media screen and (width <= 1440px) {
+  .default_b_form_8 .b-form-group {
+    width: 50%;
+  }
+}
+
+.b-form-group {
+  display: flex;
+}
+
+.b-form-group .form-control,
+.b-form-group .form-select {
+  border-color: #ddd;
+  height: 38px;
+}
+
+.b-form-group .form-check-input,
+.b-form-group .form-check .form-check-label {
+  margin-top: 8px;
+}
+
+.b-form-group .form-label.d-block {
+  line-height: 38px;
+}
+
+.show_branch {
+  width: 100%;
+  display: flex;
+}
+
+.imsnc1002_form .d-block,
+.imsnc1004_form .d-block,
+.imsnc1005_form .d-block,
+.imsnc1013_form .d-block {
+  width: 140px;
+  text-align: right;
+  margin-right: 12px;
+}
+
+.imsnc1002_form .radio,
+.imsnc1004_form .radio,
+.imsnc1005_form .radio,
+.imsnc1013_form .radio {
+  margin-left: -25px;
+}
+
+@media screen and (width <= 1780px) {
+  .default_content .base_form .baseRow .base-col-8 {
+    max-width: 50%;
+    flex: 0 0 50%;
+  }
+}
+
+.formItemColumn_upload {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  justify-content: flex-start;
+  border: 1px #a1a3a3 dashed;
+  padding: 15px;
+  border-radius: 12px;
+}
+
+.formItemColumn_upload .label {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.formItemColumn_upload .col-form-label {
+  margin: auto;
+  border: 1px solid #1f848c;
+  border-radius: 6px;
+  width: 100%;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  cursor: pointer;
+}
+
+.formItemColumn_upload .col-form-label i {
+  font-size: 32px;
+  display: flex;
+  color: #1f848c;
+  justify-content: center;
+}
+
+.formItemColumn_upload .col-form-label:hover,
+.formItemColumn_upload .col-form-label:focus {
+  background-color: #1f848c;
+  color: #fff;
+}
+
+.formItemColumn_upload .col-form-label:hover i,
+.formItemColumn_upload .col-form-label:focus i {
+  color: #fff;
+}
+
+.formItemColumn_upload .drop_file {
+  display: flex;
+  width: 100%;
+}
+
+.update_file_info {
+  display: flex;
+  width: 100%;
+  flex-wrap: nowrap;
+  margin-top: 25px;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.update_file_info .todo {
+  display: inline-flex;
+}
+
+.update_file_info .todo .btn {
+  margin-left: 6px;
+}
+
+.update_file_info .table thead tr th {
+  background-color: #edf7f7;
+  color: #25838b;
+  border-left: 1px solid #25838b;
+}
+
+.update_file_info .table thead tr td {
+  border-bottom-width: 0px;
+}
+
+.update_file_info .originalFileName {
+  width: 20%;
+  text-align: left;
+  font-size: 13px;
+}
+
+.update_file_info .fileDescription {
+  width: 66%;
+}
+
+.update_file_info .fileDescription label {
+  width: 0;
+  position: absolute;
+}
+
+.update_file_info .form-control {
+  padding: 0.18rem 0.75rem;
+}
+
+.all {
+  display: flex;
+  width: 98%;
+  margin: auto;
+}
+
+.all .select_dropdown {
+  width: 24.5%;
+}
+
+.all .select_dropdown:nth-child(2) {
+  margin-left: 8px;
+}
+
+.all_ConsultLists {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  margin-bottom: 25px;
+}
+
+.all_ConsultLists .consulting_Category_One .queryList_ul {
+  list-style-type: none;
+}
+
+.all_ConsultLists .consulting_Category_One .queryList_ul li {
+  list-style-type: none;
+  display: flex;
+  align-items: center;
+}
+
+.all_ConsultLists .consulting_Category_One .queryList_ul .btn.btn-outline-success {
+  border-width: 1.5px;
+  height: 38px;
+  width: 72px;
+}
+
+.consultTypeTitle {
+  display: flex;
+}
+
+.consultType {
+  margin-left: 0;
+}
+
+/* --- BaseSelect global fixed height (ensures stable layout before data loads) --- */
+.base-select-fixed .form-select,
+.base-select-fixed select.form-select {
+  min-height: 2.5rem; /* keep original vertical space */
+  height: 2.5rem; /* explicit height for consistency */
+  line-height: 2.5rem; /* align placeholder / selected text vertically */
+}

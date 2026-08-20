@@ -1,0 +1,68 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>73d3a274-1356-46e8-bc4c-32d346e56b89</UserSecretsId>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    <DockerfileContext>.</DockerfileContext>
+    <GenerateDocumentationFile>True</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Business.EF\Mappers\UserInfoMapper.cs" />
+    <Compile Remove="Business\Models\BaseApplicationRequest.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="appsettings.Development.json" />
+    <Content Remove="appsettings.json" />
+    <Content Remove="Med3Core.IAMNC_{gdc_podid}_20250715.json" />
+    <Content Remove="Med3Core.IAMNC_{gdc_podid}_20250716.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="IAMI1030_API_DOCUMENTATION.md" />
+    <None Remove="IAMI1030_FILES_RELATIONSHIP.md" />
+    <None Remove="IAMI1030_IMPLEMENTATION_SUMMARY.md" />
+    <None Remove="IAMI1030_PROJECT_OVERVIEW.md" />
+    <None Remove="IAMI1030_QUICK_START.md" />
+    <None Remove="IAMI1030_README.md" />
+    <None Remove="IAMI1030_USER_FLOW_AND_SQL.md" />
+    <None Remove="nlog-internil.log" />
+    <None Remove="test_functions_import.csv" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.66" />
+    <PackageReference Include="Med3Core.CB.ENV.Common" Version="1.0.0-beta2025072802" />
+    <PackageReference Include="Med3Core.DBCCC.Common" Version="1.0.1-2025112401" />
+    <PackageReference Include="Med3Core.Err.Common" Version="1.0.0-beta2025073001" />
+    <PackageReference Include="Med3Core.ICMCC.Common" Version="1.0.4" />
+    <PackageReference Include="Med3Core.IEACC1101.Common" Version="1.0.11" />
+    <PackageReference Include="Med3Core.JTR.Common" Version="1.0.0-beta2025120902" />
+    <PackageReference Include="Med3Core.JweUi.Common" Version="1.0.0-beta2026012201" />
+    <PackageReference Include="Med3Core.Log.Common" Version="1.0.16" />
+    <PackageReference Include="Med3Core.Oth.Common" Version="1.0.0-beta2025102701" />
+    <PackageReference Include="Med3Core.Val.Common" Version="1.0.0-beta2025072901" />
+    <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.21.0" />
+    <PackageReference Include="NLog" Version="5.4.0" />
+    <PackageReference Include="NLog.Web.AspNetCore" Version="5.4.0" />
+    <PackageReference Include="OpenTelemetry" Version="1.11.2" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" Version="1.11.2" />
+    <PackageReference Include="OpenTelemetry.Exporter.Jaeger" Version="1.5.1" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.11.2" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.11.1" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.11.1" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.7.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Business.EF\Mappers\ReviewFlow\" />
+  </ItemGroup>
+
+  <ProjectExtensions><VisualStudio><UserProperties properties_4launchsettings_1json__JsonSchema="" /></VisualStudio></ProjectExtensions>
+
+</Project>

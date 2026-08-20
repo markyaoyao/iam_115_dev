@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: h20-iamnc-pod # Pod 名稱
+  namespace: med3h20
+  labels:
+    app: h20-iamnc-app # app label
+    version: v2.5.2026020413301
+    fw-web: dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: h20-iamnc-app # 只需匹配 app label
+      fw-web: dev
+  template:
+    metadata:
+      labels:
+        app: h20-iamnc-app
+        fw-web: dev
+        version: v2.5.2026020413301
+    spec:
+      imagePullSecrets:
+        - name: docker-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+      containers:
+        - name: h20-iamnc-container
+          image: __IMAGE_URI__
+          ports:
+            - containerPort: 8000
+          env:
+            - name: VITE_API_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: iamnc-view-configmap
+                  key: VITE_API_URL
+            - name: VITE_BUILD_REMOTE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: iamnc-view-configmap
+                  key: VITE_BUILD_REMOTE_URL
+            - name: VITE_STAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: iamnc-view-configmap
+                  key: VITE_STAGE
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ['ALL']
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault

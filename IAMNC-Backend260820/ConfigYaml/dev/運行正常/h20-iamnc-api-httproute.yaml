@@ -1,0 +1,58 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  annotations:
+    argocd.argoproj.io/tracking-id: dev-intra-iamnc-backend:gateway.networking.k8s.io/HTTPRoute:med3h20/h20-iamnc-api-httproute
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"gateway.networking.k8s.io/v1","kind":"HTTPRoute","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"dev-intra-iamnc-backend:gateway.networking.k8s.io/HTTPRoute:med3h20/h20-iamnc-api-httproute"},"name":"h20-iamnc-api-httproute","namespace":"med3h20"},"spec":{"hostnames":["med3appdev.intra.nhi.gov.tw","med3appsit.intra.nhi.gov.tw","med3appuat.intra.nhi.gov.tw"],"parentRefs":[{"name":"pubk8s-gateway","namespace":"med3apigateway"}],"rules":[{"backendRefs":[{"name":"h20-iamnc-api-svc","port":8001}],"matches":[{"path":{"type":"PathPrefix","value":"/iamncapi"}},{"path":{"type":"PathPrefix","value":"/iamncapi/swagger"}}]}]}}
+  creationTimestamp: "2025-12-15T07:19:19Z"
+  generation: 1
+  name: h20-iamnc-api-httproute
+  namespace: med3h20
+  resourceVersion: "133679063"
+  uid: c5e33872-026c-4023-ab4d-2f4a2ca50e65
+spec:
+  hostnames:
+  - med3appdev.intra.nhi.gov.tw
+  - med3appsit.intra.nhi.gov.tw
+  - med3appuat.intra.nhi.gov.tw
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: pubk8s-gateway
+    namespace: med3apigateway
+  rules:
+  - backendRefs:
+    - group: ""
+      kind: Service
+      name: h20-iamnc-api-svc
+      port: 8001
+      weight: 1
+    matches:
+    - path:
+        type: PathPrefix
+        value: /iamncapi
+    - path:
+        type: PathPrefix
+        value: /iamncapi/swagger
+status:
+  parents:
+  - conditions:
+    - lastTransitionTime: "2026-03-03T08:15:09Z"
+      message: References resolved
+      observedGeneration: 1
+      reason: ResolvedRefs
+      status: "True"
+      type: ResolvedRefs
+    - lastTransitionTime: "2026-03-03T08:15:09Z"
+      message: Accepted HTTPRoute
+      observedGeneration: 1
+      reason: Accepted
+      status: "True"
+      type: Accepted
+    controllerName: projectcontour.io/gateway-controller
+    parentRef:
+      group: gateway.networking.k8s.io
+      kind: Gateway
+      name: pubk8s-gateway
+      namespace: med3apigateway

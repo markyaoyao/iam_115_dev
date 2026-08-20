@@ -1,0 +1,58 @@
+apiVersion: v1
+data:
+  APIM_URL: https://kong-dp.apim.svc.cluster.local:8443
+  ASPNETCORE_ENVIRONMENT: Development
+  AttachmentFileDirctory: /app/Attachment
+  BusCode: IAMNC
+  CORS_ALLOWED_ORIGINS: http://192.168.242.26:4317
+  DBAPI_BASEURL: http://shared-dbccc-api-svc.med3shared.svc.cluster.local:8001/
+  ENABLE_SWAGGER: "TRUE"
+  ExternalGcatch: https://kong-dp.apim.svc.cluster.local:8443/decencAPI/GetDecrypted
+  ExternalKms: https://kong-dp.apim.svc.cluster.local:8443/decencAPI/GetEncrypted
+  IS_BYPASS_TLS: "Y"
+  JAEGER_HOST: 192.168.242.26
+  JAEGER_PORT: "6831"
+  KONG_CLIENT: kongclient
+  KONG_CLIENT_SECRET: __REDACTED_KONG_CLIENT_SECRET__
+  KONG_SCOPE: profile
+  KafkaPath: dmpvj9001m01/api/send/KafkaSender
+  KeycloakUrl: https://keycloak-service.keycloak.svc.cluster.local:8443/realms/NHI/protocol/openid-connect/token
+  OPENTELEMENTRY_RESOURCE: IAMNC
+  OPENTELEMENTRY_SERVERNAME: IAMNC-API
+  OTLP_ENDPOINT: http://192.168.242.26:4317
+  POD_NAME: iamnc-api-pod
+  POD_NAMESPACE: med3h20
+  PgmId: med3core.IAMNC
+  Redisconnection: 192.168.84.74:6379,abortConnect=false,password=__REDACTED_REDIS_PASSWORD__,defaultDatabase=0
+  S3ApiUrl: https://kong-dp.apim.svc.cluster.local:8443/IEACC1103N01
+  S3KeycloakClientId: ieacc-client
+  S3KeycloakClientSecret: __REDACTED_S3_CLIENT_SECRET__
+  S3KeycloakScope: ieacc-scope
+  TKC_NAME: T
+  TemplateFileDirctory: /app/Template
+  client_id: iamnc-client
+  client_secret: __REDACTED_CLIENT_SECRET__
+  grant_type: client_credentials
+  kafkaBroker: 192.168.242.59:9092
+  kafkaTopic_aplog: aplog
+  kafkaTopic_auditlog: auditlog
+  logDirectory: app/logs
+  map_Oracle3: IAM-O3HM
+  networkSegment: INTRA
+  oracle_connection: Data Source=(DESCRIPTION = (ADDRESS_LIST = (ADDRESS = (PROTOCOL
+    = TCP)(HOST = 192.168.242.58)(PORT = 1521))) (CONNECT_DATA = (SERVICE_NAME = O3HMDEV)));User
+    ID=nhi_admin;Password=__REDACTED_ORACLE_PASSWORD__
+  scope: iamnc-scope
+kind: ConfigMap
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"v1","data":{"APIM_URL":"https://kong-dp.apim.svc.cluster.local:8443","ASPNETCORE_ENVIRONMENT":"Development","AttachmentFileDirctory":"/app/Attachment","BusCode":"IAMNC","CORS_ALLOWED_ORIGINS":"http://192.168.242.26:4317","DBAPI_BASEURL":"http://shared-dbccc-api-svc.med3shared.svc.cluster.local:8001/","ENABLE_SWAGGER":"TRUE","ExternalGcatch":"https://kong-dp.apim.svc.cluster.local:8443/decencAPI/GetDecrypted","ExternalKms":"https://kong-dp.apim.svc.cluster.local:8443/decencAPI/GetEncrypted","IS_BYPASS_TLS":"Y","JAEGER_HOST":"192.168.242.26","JAEGER_PORT":"6831","KONG_CLIENT":"kongclient","KONG_CLIENT_SECRET":"__REDACTED_KONG_CLIENT_SECRET__","KONG_SCOPE":"profile","KafkaPath":"dmpvj9001m01/api/send/KafkaSender","KeycloakUrl":"https://keycloak-service.keycloak.svc.cluster.local:8443/realms/NHI/protocol/openid-connect/token","OPENTELEMENTRY_RESOURCE":"IAMNC","OPENTELEMENTRY_SERVERNAME":"IAMNC-API","OTLP_ENDPOINT":"http://192.168.242.26:4317","POD_NAME":"iamnc-api-pod","POD_NAMESPACE":"med3h20","PgmId":"med3core.IAMNC","Redisconnection":"192.168.84.74:6379,abortConnect=false,password=__REDACTED_REDIS_PASSWORD__,defaultDatabase=0","S3ApiUrl":"https://kong-dp.apim.svc.cluster.local:8443/IEACC1103N01","S3KeycloakClientId":"ieacc-client","S3KeycloakClientSecret":"__REDACTED_S3_CLIENT_SECRET__","S3KeycloakScope":"ieacc-scope","TKC_NAME":"T","TemplateFileDirctory":"/app/Template","client_id":"iamnc-client","client_secret":"__REDACTED_CLIENT_SECRET__","grant_type":"client_credentials","kafkaBroker":"192.168.242.59:9092","kafkaTopic_aplog":"aplog","kafkaTopic_auditlog":"auditlog","logDirectory":"app/logs","map_Oracle3":"IAM-O3HM","networkSegment":"INTRA","oracle_connection":"Data Source=(DESCRIPTION = (ADDRESS_LIST = (ADDRESS = (PROTOCOL = TCP)(HOST = 192.168.242.58)(PORT = 1521))) (CONNECT_DATA = (SERVICE_NAME = O3HMDEV)));User ID=nhi_admin;Password=__REDACTED_ORACLE_PASSWORD__","scope":"iamnc-scope"},"kind":"ConfigMap","metadata":{"annotations":{},"labels":{"app":"h20-iamnc-api-app","fw-api":"dev"},"name":"h20-iamnc-api-configmap","namespace":"med3h20"}}
+  creationTimestamp: "2025-12-15T11:54:24Z"
+  labels:
+    app: h20-iamnc-api-app
+    fw-api: dev
+  name: h20-iamnc-api-configmap
+  namespace: med3h20
+  resourceVersion: "125130621"
+  uid: 9d405a08-4b7a-458f-afde-b81fe7393c3a

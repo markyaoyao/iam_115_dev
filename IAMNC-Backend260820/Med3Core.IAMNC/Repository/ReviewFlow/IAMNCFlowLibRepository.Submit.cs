@@ -1,0 +1,1571 @@
+﻿using Dapper;
+using Med3Core.IAMNC.Business.EF.Domain;
+using Med3Core.IAMNC.Business.Interfaces;
+using Med3Core.IAMNC.Business.Models.Dtos.IAMNC2010;
+using Med3Core.IAMNC.Business.Models.ReviewFlowDtos;
+using Med3Core.IAMNC.Business.Queries;
+using Med3Core.IAMNC.Domain.Entity;
+using Med3Core.IAMNC.Domain.Entity.ReviewFlow;
+using Med3Core.IAMNC.Domain.Enums;
+using NLog;
+using Oracle.ManagedDataAccess.Client;
+using System.Data;
+using System.Diagnostics;
+using System.Text;
+
+namespace Med3Core.IAMNC.Repository.ReviewFlow
+{
+    public partial class IAMNCFlowLibRepository
+    {
+        //private readonly IDateExtentions _dateExtentions;
+        //private readonly IKmsRepository _kmsRepository;
+
+        //public IAMNCFlowLibRepository(IDateExtentions dateExtentions, IKmsRepository kmsRepository)
+        //{
+        //    _dateExtentions = dateExtentions;
+        //    _kmsRepository = kmsRepository;
+        //}
+
+        /// SQLF110
+        /*寫入申請權限主檔*/
+        //IAMNO_REVIEW_RGT_MST
+        public async Task InserReviewRgtMst(OracleConnection connection, OracleTransaction transaction, string applyNo, IFlowSource request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertRgtMst");
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("INSERT INTO IAMNO_REVIEW_RGT_MST (");
+                sb.AppendLine("    APPLY_NO,");
+                sb.AppendLine("    FORM_TYPE,");
+                sb.AppendLine("    SYSTEM_CODE,");
+                sb.AppendLine("    BRANCH_CODE,");
+                sb.AppendLine("    USER_ID,");
+                sb.AppendLine("    APPLY_DATE,");
+                sb.AppendLine("    APPLY_TYPE,");
+                sb.AppendLine("    REMOVE_MARK,");
+                sb.AppendLine("    APPLY_DESC,");
+                sb.AppendLine("    APPLY_STATUS,");
+                sb.AppendLine("    DECIDE_DATE,");
+                sb.AppendLine("    ROLE_CNT,");
+                sb.AppendLine("    FUN_CNT,");
+                sb.AppendLine("    CREATE_DATE,");
+                sb.AppendLine("    CREATE_USER_ID,");
+                sb.AppendLine("    TXT_DATE,");
+                sb.AppendLine("    TXT_USER_ID,");
+                sb.AppendLine("    MULTI_USER_MARK");
+                sb.AppendLine(") VALUES (");
+                sb.AppendLine("    :ApplyNo,");
+                sb.AppendLine("    :FormType,");
+                sb.AppendLine("    :SystemId,");
+                sb.AppendLine("    :SubmitBranchCode,");
+                sb.AppendLine("    :SubmitterId,");
+                sb.AppendLine("    trunc(SYSDATE),");
+                sb.AppendLine("    :ApplyType,");
+                sb.AppendLine("    'N',");
+                sb.AppendLine("    :ApplyDesc,");
+                sb.AppendLine("    'A',");
+                sb.AppendLine("    NULL,");
+                sb.AppendLine("    :selectedRoleCount,");
+                sb.AppendLine("    :selectedFunCount,");
+                sb.AppendLine("    SYSDATE,");
+                sb.AppendLine("    :gLoginUserID,");
+                sb.AppendLine("    SYSDATE,");
+                sb.AppendLine("    :gLoginUserID,");
+                sb.AppendLine("    :mutiUserMark");
+                sb.AppendLine(")");
+
+                var sql = sb.ToString();
+
+                // 定義 param 變數
+                var param = new
+                {
+                    ApplyNo = applyNo,
+                    request.FormType,
+                    request.SystemId,
+                    request.SubmitBranchCode,
+                    request.SubmitterId,
+                    request.ApplyType,
+                    request.ApplyDesc,
+                    selectedRoleCount = request.SelectedRolesId.Count,
+                    selectedFunCount = request.SelectedFunsId != null && request.SelectedFunsId.Count > 0 ? request.SelectedFunsId.Count : 0,
+                    gLoginUserID = request.SubmitterId,
+                    mutiUserMark = request.MultiUserMark ? "Y" : "N",
+                };
+
+                await connection.ExecuteAsync(sql, param, transaction);
+
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertRgtMst 寫入失敗");
+                throw;
+            }
+        }
+
+        public async Task InsertReviewUser(OracleConnection connection, OracleTransaction transaction, string applyNo, IFlowSource request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewUser");
+            try
+            {
+                var sql = @"
+                        INSERT INTO IAMNO_REVIEW_USER
+                                ( APPLY_NO
+                                , FORM_TYPE
+                                , APPLY_TYPE
+                                , APPLY_DATE
+                                , MULTI_USER_MARK
+                                , BRANCH_CODE
+                                , USER_ID
+                                , OU_ID
+                                , SDATE
+                                , EDATE
+                                , ADD_TIME
+                                , TXT_DATE
+                                , TXT_USER_ID
+                            ) VALUES (
+                                 :ApplyNo             
+                               , :FormType      
+                               , :ApplyType        
+                               , trunc(SYSDATE)      
+                               , :MutiUserMark                 
+                               , :SubmitterBranchCode          
+                               , :SelectedUserIds        
+                               , :SelectedUserOuId          
+                               , NULL
+                               , NULL
+                               , SYSDATE
+                               , SYSDATE
+                               , :gLoginUserID       
+                            ) ";
+
+                // 定義 param 變數
+                var param = new
+                {
+                    ApplyNo = applyNo,
+                    FormType = request.FormType,
+                    ApplyType = request.ApplyType,
+                    MutiUserMark = request.MultiUserMark ? 'Y' : 'N',
+                    SubmitterBranchCode = request.SubmitBranchCode,
+                    SelectedUserIds = request.MultiUserMark ? request.SelectedUsersId.First() : request.ApplyerId,
+                    SelectedUserOuId = request.ApplyerOuId,
+                    gLoginUserID = request.SubmitterId
+                };
+
+                await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertReviewUser 寫入失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 新增事前審查申請項目記錄檔
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo">申請單號</param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task InsertReviewUserList(OracleConnection connection, OracleTransaction transaction, string applyNo, ApprovalRequestDto request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewUserList");
+            try
+            {
+                var sql = @"
+                        INSERT INTO IAMNO_REVIEW_USER_LIST (
+                                    APPLY_NO
+                                  , FORM_TYPE
+                                  , SYSTEM_CODE
+                                  , BRANCH_CODE
+                                  , USER_ID
+                                  , MAIN_USER_MARK
+                                  , ADD_TIME
+                                  , TXT_DATE
+                                  , TXT_USER_ID
+                         ) VALUES (
+                                    :ApplyNo                -- 申請表單編號
+                                  , :FormType          -- 申請表單類別
+                                  , :SystemId         -- 應用系統 
+                                  , :SubmitBranchCode         --填表人原屬分區別
+                                  , :SelectUserId                   -- :已選取使用者代號[i]
+                                  , :tmpIsMainUserMark     -- ? main_user_mark 是否為主要申請者，預設N-否 ?
+                                  , SYSDATE
+                                  , SYSDATE
+                                  , :gLoginUserID     -- :登入者Id ? 填表人id? :IACGVarLib.gLoginUserID
+                              ) ";
+
+                if (request.MultiUserMark)
+                {
+                    var insertParams = new List<object>();
+                    for (int i = 0; i < request.SelectedUsersId.Count; i++)
+                    {
+                        insertParams.Add(new
+                        {
+                            ApplyNo = applyNo,
+                            FormType = request.FormType,
+                            SystemId = request.SystemId,
+                            SubmitBranchCode = request.SubmitBranchCode,
+                            SelectUserId = request.SelectedUsersId[i],
+                            tmpIsMainUserMark = request.SelectedUsersId[i] == request.SubmitterId ? 'Y' : 'N',
+                            gLoginUserID = request.SubmitterId,
+                        });
+                    }
+                    await connection.ExecuteAsync(sql, insertParams, transaction);
+                }
+                else
+                {
+                    var param = new
+                    {
+                        ApplyNo = applyNo,
+                        FormType = request.FormType,
+                        SystemId = request.SystemId,
+                        SubmitBranchCode = request.SubmitBranchCode,
+                        SelectUserId = request.ApplyerId,
+                        tmpIsMainUserMark = 'N',
+                        gLoginUserID = request.SubmitterId,
+
+                    };
+
+                    await connection.ExecuteAsync(sql, param, transaction);
+                }
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertReviewUserList 新增事前審查申請項目記錄檔失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// SQLF120 新增寫入一筆申請角色資料至申請(自訂)角色資料明細檔 (DATA_TYPE = 'R')
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task InsertRoleDetail(OracleConnection connection, OracleTransaction transaction, string applyNo, CustomRoleApprovalRequestDto request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertRoleDetail");
+            try
+            {
+                if (request.SelectedFunsId == null || request.SelectedFunsId.Count == 0)
+                {
+                    _nLogger.Warn($"InsertReviewButtonDetail: SelectedFunsId is null or empty. ApplyNo={applyNo}");
+                    return;
+                }
+                var sqlBuilder = new StringBuilder();
+                sqlBuilder.AppendLine("INSERT INTO IAMNO_REVIEW_ROLE_FUN (");
+                sqlBuilder.AppendLine("    APPLY_NO");
+                sqlBuilder.AppendLine("  , FORM_TYPE");
+                sqlBuilder.AppendLine("  , APPLY_TYPE");
+                sqlBuilder.AppendLine("  , SYSTEM_CODE");
+                sqlBuilder.AppendLine("  , DATA_TYPE");
+                sqlBuilder.AppendLine("  , RIGHT_ID");
+                sqlBuilder.AppendLine("  , MGR_OU_ID");
+                sqlBuilder.AppendLine("  , DATA_TXT_MARK");
+                sqlBuilder.AppendLine("  , RIGHT_TYPE");
+                sqlBuilder.AppendLine("  , RIGHT_NAME");
+                sqlBuilder.AppendLine("  , RIGHT_KIND");
+                sqlBuilder.AppendLine("  , RIGHT_DESC");
+                sqlBuilder.AppendLine("  , TXT_DATE");
+                sqlBuilder.AppendLine("  , TXT_USER_ID");
+                sqlBuilder.AppendLine(") VALUES (");
+                sqlBuilder.AppendLine("    :ApplyNo");
+                sqlBuilder.AppendLine("  , :FormType");
+                sqlBuilder.AppendLine("  , :ApplyType");
+                sqlBuilder.AppendLine("  , :SystemId");
+                sqlBuilder.AppendLine("  , 'R'");
+                sqlBuilder.AppendLine("  , :CustomRoleId");
+                sqlBuilder.AppendLine("  , :CustomRoleMgrOuId");
+                sqlBuilder.AppendLine("  , DECODE(:ApplyType, 'A', 'A', NULL)");
+                sqlBuilder.AppendLine("  , :RoleType");
+                sqlBuilder.AppendLine("  , :RoleName");
+                sqlBuilder.AppendLine("  , :RoleKind");
+                sqlBuilder.AppendLine("  , :RoleDesc");
+                sqlBuilder.AppendLine("  , SYSDATE");
+                sqlBuilder.AppendLine("  , :SubmitterId");
+                sqlBuilder.AppendLine(")");
+                var sql = sqlBuilder.ToString();
+
+                var param = new
+                {
+                    ApplyNo = applyNo,
+                    FormType = request.FormType,
+                    ApplyType = request.ApplyType,
+                    SystemId = request.SystemId,
+                    CustomRoleId = request.RoleId,
+                    CustomRoleMgrOuId = request.AuthOuId,
+                    RoleType = request.RoleType,
+                    RoleName = request.RoleName,
+                    RoleKind = request.RoleKind,
+                    RoleDesc = request.RoleDesc,
+                    SubmitterId = request.SubmitterId
+                };
+
+                await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertRgtMst 寫入失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// SQLF120 寫入新申請或異動之功能權利資料(包含不變動之舊資料) DATA_TYPE = 'F'
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task InsertReviewFunctionDetail(OracleConnection connection, OracleTransaction transaction, string applyNo, CustomRoleApprovalRequestDto request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewFunctionDetail");
+            try
+            {
+                var sqlBuilder = new StringBuilder();
+                sqlBuilder.AppendLine("INSERT INTO IAMNO_REVIEW_ROLE_FUN (");
+                sqlBuilder.AppendLine("    APPLY_NO");
+                sqlBuilder.AppendLine("  , FORM_TYPE");
+                sqlBuilder.AppendLine("  , APPLY_TYPE");
+                sqlBuilder.AppendLine("  , SYSTEM_CODE");
+                sqlBuilder.AppendLine("  , DATA_TYPE");
+                sqlBuilder.AppendLine("  , RIGHT_ID");
+                sqlBuilder.AppendLine("  , MGR_OU_ID");
+                sqlBuilder.AppendLine("  , DATA_TXT_MARK");
+                sqlBuilder.AppendLine("  , RIGHT_TYPE");
+                sqlBuilder.AppendLine("  , RIGHT_NAME");
+                sqlBuilder.AppendLine("  , RIGHT_KIND");
+                sqlBuilder.AppendLine("  , RIGHT_DESC");
+                sqlBuilder.AppendLine("  , TXT_DATE");
+                sqlBuilder.AppendLine("  , TXT_USER_ID");
+                sqlBuilder.AppendLine(") VALUES (");
+                sqlBuilder.AppendLine("    :ApplyNo");
+                sqlBuilder.AppendLine("  , :FormType");
+                sqlBuilder.AppendLine("  , :ApplyType");
+                sqlBuilder.AppendLine("  , :SystemId");
+                sqlBuilder.AppendLine("  , 'F'");
+                sqlBuilder.AppendLine("  , :RightId");
+                sqlBuilder.AppendLine("  , :MgrOuId");
+                sqlBuilder.AppendLine("  , :DataTxtMark");
+                sqlBuilder.AppendLine("  , NULL");
+                sqlBuilder.AppendLine("  , :RightName");
+                sqlBuilder.AppendLine("  , NULL");
+                sqlBuilder.AppendLine("  , :RightDesc");
+                sqlBuilder.AppendLine("  , SYSDATE");
+                sqlBuilder.AppendLine("  , :SubmitterId");
+                sqlBuilder.AppendLine(")");
+                var sql = sqlBuilder.ToString();
+
+                // 改用迴圈逐筆插入，避免 Oracle 參數綁定問題
+                var insertCount = 0;
+                foreach (var func in request.SelectedFunsId)
+                {
+                    // 驗證必要欄位
+                    if (string.IsNullOrWhiteSpace(func.FunctionId))
+                    {
+                        _nLogger.Warn("InsertReviewFunctionDetail - 跳過空的 FunctionId");
+                        continue;
+                    }
+
+                    var param = new
+                    {
+                        ApplyNo = applyNo,
+                        FormType = request.FormType,
+                        ApplyType = request.ApplyType,
+                        SystemId = request.SystemId,
+                        RightId = func.FunctionId,
+                        MgrOuId = func.MgrOuId,
+                        DataTxtMark = func.DataTxtMark,
+                        RightName = func.FunctionName,
+                        RightDesc = func.FunctionDesc,
+                        SubmitterId = request.SubmitterId
+                    };
+
+                    await connection.ExecuteAsync(sql, param, transaction);
+                    insertCount++;
+                }
+
+                _nLogger.Debug($"InsertReviewFunctionDetail 完成，共插入 {insertCount} 筆功能權限");
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertReviewFunctionDetail 寫入失敗");
+                throw;
+            }
+        }
+
+
+        /// <summary>
+        /// SQLF120 寫入新申請或異動之功能權利資料(包含不變動之舊資料) DATA_TYPE = 'F'
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task InsertReviewButtonDetail(OracleConnection connection, OracleTransaction transaction, string applyNo, CustomRoleApprovalRequestDto request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewButtonDetail");
+            try
+            {
+                var sqlBuilder = new StringBuilder();
+                sqlBuilder.AppendLine("INSERT INTO IAMNO_REVIEW_FUN_BTN (");
+                sqlBuilder.AppendLine("           APPLY_NO");
+                sqlBuilder.AppendLine("          , SYSTEM_CODE");
+                sqlBuilder.AppendLine("          , ROLE_ID");
+                sqlBuilder.AppendLine("          , FUN_ID");
+                sqlBuilder.AppendLine("          , BTN_ID");
+                sqlBuilder.AppendLine("          , TXT_DATE");
+                sqlBuilder.AppendLine("          , TXT_USER_ID");
+
+                sqlBuilder.AppendLine(") VALUES (");
+                sqlBuilder.AppendLine("            :ApplyNo");
+                sqlBuilder.AppendLine("          , :SystemId");
+                sqlBuilder.AppendLine("          , :RoleId");
+                sqlBuilder.AppendLine("          , :FunId");
+                sqlBuilder.AppendLine("          , :BtnId");
+                sqlBuilder.AppendLine("          , :TxtDate");
+                sqlBuilder.AppendLine("          , :TxtUserId)");
+                var sql = sqlBuilder.ToString();
+
+                // 改用迴圈逐筆插入，避免 Oracle 參數綁定問題
+                var insertCount = 0;
+                foreach (var func in request.SelectedFunsId)
+                {
+                    // 驗證必要欄位
+                    if (string.IsNullOrWhiteSpace(func.FunctionId))
+                    {
+                        _nLogger.Warn("InsertReviewButtonDetail - 跳過空的 FunctionId");
+                        continue;
+                    }
+                    if (func.ButtonId == null || func.ButtonId.Count == 0)
+                    {
+                        _nLogger.Warn($"InsertReviewButtonDetail - Function {func.FunctionId} has no ButtonId values, skipping.");
+                        continue;
+                    }
+
+                    for (int i = 0; i < func.ButtonId.Count ; i++)
+                    {
+                        if (string.IsNullOrWhiteSpace(func.ButtonId[i]))
+                        {
+                            _nLogger.Warn($"InsertReviewButtonDetail - 跳過空的 ButtonId at index {i}");
+                            continue;
+                        }
+                        
+                        ButtonReviewDto query=new ButtonReviewDto
+                        {
+                            ApplyNo = applyNo,
+                            SystemId = request.SystemId,
+                            RoleId = request.RoleId,
+                            FunctionId = func.FunctionId,
+                            ButtonId = func.ButtonId[i]
+                        };
+
+                        // 檢查按鈕權限是否已存在，避免重複插入
+                        if (await CheckButtonReviewExists(query)) continue;
+
+                        var param = new
+                        {
+                            ApplyNo = applyNo,
+                            SystemId = request.SystemId,
+                            RoleId = request.RoleId,
+                            FunId = func.FunctionId,
+                            BtnId = func.ButtonId[i],
+                            TxtDate = DateTime.Now,
+                            TxtUserId = request.SubmitterId
+                        };
+
+                        await connection.ExecuteAsync(sql, param, transaction);
+                        insertCount++;
+ 
+                    }
+                   
+                }
+
+                _nLogger.Debug($"InsertReviewButtonDetail 完成，共插入 {insertCount} 筆功能權限");
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertReviewButtonDetail 寫入失敗");
+                throw;
+            }
+        }
+
+
+        /// <summary>
+        /// 查詢申請單按鈕權限清單
+        /// </summary>
+        /// <param name="applyNo">申請單號</param>
+        /// <param name="roleId">角色代號</param>
+        /// <param name="funId">功能權利代號</param>
+        /// <returns>符合條件的 BTN_ID 清單</returns>
+        public async Task<List<string>> GetApplyNoBtnId(string applyNo, string roleId, string funId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetApplyNoBtnId");
+            try
+            {
+                var sqlBuilder = new StringBuilder();
+                sqlBuilder.AppendLine("SELECT BTN_ID");
+                sqlBuilder.AppendLine("  FROM IAMNO_REVIEW_FUN_BTN");
+                sqlBuilder.AppendLine(" WHERE APPLY_NO = :applyNo");
+                sqlBuilder.AppendLine("   AND ROLE_ID  = :roleId");
+                sqlBuilder.AppendLine("   AND FUN_ID   = :funId");
+
+                var parameters = new[]
+                {
+                    new OracleParameter("applyNo", applyNo),
+                    new OracleParameter("roleId",  roleId),
+                    new OracleParameter("funId",   funId),
+                };
+
+                var dictList = await _oracleTraceHelper.ExecuteReaderAsync(sqlBuilder.ToString(), parameters, _nLogger, "GetApplyNoBtnId");
+
+                return dictList
+                    .Select(dict => dict.TryGetValue("BTN_ID", out var val) ? val?.ToString() : null)
+                    .Where(v => !string.IsNullOrEmpty(v))
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+                _nLogger.Error(ex, "OracleDB GetApplyNoBtnId 查詢失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 確認申請角色按鈕權限是否存在，避免重複插入
+        /// </summary>
+        /// <param name="ApplyNo" >申請單號</param>
+        /// <param name="RoleId" >角色代號</param>
+        /// <param name="FunctionId" >功能權利代號</param>
+        /// <param name="ButtonId" >按鈕功能代號</param>      
+        /// <returns>功能與按鈕權限定義清單</returns>
+        public async Task<bool> CheckButtonReviewExists(ButtonReviewDto query)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-CheckButtonReviewExists");
+            using (ScopeContext.PushProperty("CheckButtonReviewExists", "檢查申請角色按鈕權限是否存在"))
+            {
+                try
+                {
+
+                    _logger.LogDebug("CheckButtonReviewExists: ApplyNo={ApplyNo}, RoleId={RoleId}, FunctionId={FunctionId}, ButtonId={ButtonId}",
+                        query.ApplyNo, query.RoleId, query.FunctionId, query.ButtonId);
+
+                    var sqlBuilder = new StringBuilder();
+                    sqlBuilder.AppendLine("SELECT");
+                    sqlBuilder.AppendLine("  APPLY_NO   AS ApplyNo,");
+                    sqlBuilder.AppendLine("  SYSTEM_CODE    AS SystemId,");
+                    sqlBuilder.AppendLine("  ROLE_ID    AS RoleId,");
+                    sqlBuilder.AppendLine("  FUN_ID     AS FunctionId,");
+                    sqlBuilder.AppendLine("  BTN_ID     AS ButtonId,");
+                    sqlBuilder.AppendLine("  TXT_DATE   AS TxtDate,");
+                    sqlBuilder.AppendLine("  TXT_USER_ID AS TxtUserId");
+                    sqlBuilder.AppendLine(" FROM IAMNO_REVIEW_FUN_BTN");
+                    sqlBuilder.AppendLine(" WHERE APPLY_NO = :applyNo");
+                    sqlBuilder.AppendLine("  AND SYSTEM_CODE = :systemId");
+                    sqlBuilder.AppendLine("  AND ROLE_ID = :roleId");
+                    sqlBuilder.AppendLine("  AND BTN_ID  = :buttonId");
+                    sqlBuilder.AppendLine("  AND FUN_ID  = :functionId");
+                    sqlBuilder.AppendLine("ORDER BY FUN_ID, BTN_ID");
+
+                    var parameters = new List<OracleParameter>
+                    {
+                        new OracleParameter("applyNo", query.ApplyNo),
+                        new OracleParameter("systemId", query.SystemId),
+                        new OracleParameter("roleId", (object?)query.RoleId ?? DBNull.Value),
+                        new OracleParameter("buttonId", (object?)query.ButtonId ?? DBNull.Value),
+                        new OracleParameter("functionId", (object?)query.FunctionId ?? DBNull.Value),
+                    };
+
+                    var dictList = await _oracleTraceHelper.ExecuteReaderAsync(sqlBuilder.ToString(), parameters.ToArray(), _nLogger, "CheckButtonReviewExists");
+
+                    var result = dictList.Select(dict => _entityHelper.Convert<ButtonReviewDto>(dict)).ToList();
+
+                    if (result != null && result.Count > 0)
+                    {
+                        return true;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+
+                }
+                catch (Exception ex)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+                    _logger.LogError(ex, "CheckButtonReviewExists 發生例外: ApplyNo={ApplyNo}, Error={Error}", query?.ApplyNo, ex.ToString());
+                    throw;
+                }
+            }
+        }
+        /// <summary>
+        /// SQLF130 寫入會審單位
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task InsertJointReviewList(OracleConnection connection, OracleTransaction transaction, string applyNo, string formType, string loginUserId, IEnumerable<FlowUserInfoEntity> managers)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertJointReviewList");
+            try
+            {
+                if (!managers.Any())
+                {
+                    return;
+                }
+                var baseSqlBuilder = new StringBuilder();
+                baseSqlBuilder.AppendLine("INSERT INTO IAMNO_JOINT_REVIEW_LIST (");
+                baseSqlBuilder.AppendLine("    APPLY_NO, FORM_TYPE, REVIEW_ORDER, AUTH_OU_ID,");
+                baseSqlBuilder.AppendLine("    REVIEW_ORG_LEVEL_ID, REVIEW_BRANCH_CODE, REVIEW_OU_ID, REVIEW_MGR_ID,");
+                baseSqlBuilder.AppendLine("    EXEC_BRANCH_CODE, EXEC_OU_ID, EXEC_USER_ID, REVIEW_DATE,");
+                baseSqlBuilder.AppendLine("    DECIDE_MARK, REVIEW_COMMENT, ADD_TIME, TXT_DATE, TXT_USER_ID");
+                baseSqlBuilder.AppendLine(")");
+
+                var valuesSqlBuilder = new StringBuilder();
+                var parameters = new List<OracleParameter>();
+
+                for (int i = 0; i < managers.ToList().Count; i++)
+                {
+                    var manager = managers.ToList()[i];
+
+                    if (i > 0)
+                        valuesSqlBuilder.AppendLine(" UNION ALL");
+
+                    valuesSqlBuilder.Append($" SELECT :applyNo{i}, :formType{i}, 'AX', :authOuId{i}, ");
+                    valuesSqlBuilder.Append($":reviewOrgLevelId{i}, :reviewBranchCode{i}, :reviewOuId{i}, :reviewMgrId{i}, ");
+                    valuesSqlBuilder.Append($"null, null, null, null, '0', null, sysdate, sysdate, :txtUserId{i} FROM DUAL");
+
+                    parameters.Add(new OracleParameter($"applyNo{i}", applyNo));
+                    parameters.Add(new OracleParameter($"formType{i}", formType));
+                    parameters.Add(new OracleParameter($"authOuId{i}", manager.HR_OU_ID));
+                    parameters.Add(new OracleParameter($"reviewOrgLevelId{i}", manager.ORG_LEVEL_ID));
+                    parameters.Add(new OracleParameter($"reviewBranchCode{i}", manager.BRANCH_CODE));
+                    parameters.Add(new OracleParameter($"reviewOuId{i}", manager.HR_OU_ID));
+                    parameters.Add(new OracleParameter($"reviewMgrId{i}", manager.USER_ID));
+                    parameters.Add(new OracleParameter($"txtUserId{i}", loginUserId));
+                }
+
+                baseSqlBuilder.AppendLine(valuesSqlBuilder.ToString());
+
+                _nLogger.Info("批次新增會審記錄: ApplyNo={ApplyNo}, 數量={Count}", applyNo, managers.ToList().Count);
+
+                await _oracleTraceHelper.ExecuteNonQueryAsync(
+                    baseSqlBuilder.ToString(),
+                    parameters.ToArray(),
+                    _nLogger,
+                    "BatchInsertJointReviewList");
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertJointReviewList 寫入失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 查詢會審單位
+        /// </summary>
+        /// <param name="applyNo"></param>
+        /// <returns></returns>
+        public async Task<IEnumerable<OrganizationEntity>> GetJointReviewListByKey(string applyNo)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetJointReviewListByKey");
+            try
+            {
+                var sqlBuilder = new StringBuilder();
+                sqlBuilder.AppendLine("   SELECT A.REVIEW_OU_ID AS OU_ID");
+                sqlBuilder.AppendLine("        , U.OU_NAME");
+                sqlBuilder.AppendLine("     FROM IAMNO_JOINT_REVIEW_LIST A");
+                sqlBuilder.AppendLine("LEFT JOIN IAMNO_UNIT U");
+                sqlBuilder.AppendLine("       ON A.REVIEW_OU_ID = U.OU_ID");
+                sqlBuilder.AppendLine("    WHERE A.APPLY_NO = :applyNo");
+
+                var valuesSqlBuilder = new StringBuilder();
+
+                _nLogger.Info("查詢會審單位: ApplyNo={ApplyNo}", applyNo);
+
+                var dict = await _oracleTraceHelper.ExecuteReaderAsync(
+                    sqlBuilder.ToString(),
+                    new[] { new OracleParameter("applyNo", applyNo) },
+                    _nLogger,
+                    "GetJointReviewListByKey");
+
+                return dict.Select(_entityHelper.Convert<OrganizationEntity>);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertJointReviewList 寫入失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 更新會審
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="execBranchCode"></param>
+        /// <param name="execOuId"></param>
+        /// <param name="execUserId"></param>
+        /// <param name="decideMark"></param>
+        /// <param name="reviewComment"></param>
+        /// <returns></returns>
+        public async Task UpdateJointReview(OracleConnection connection, OracleTransaction transaction, JonintReviewListDto requestDto, string applyNo, string? ReviewComment)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertJointReviewList");
+            try
+            {
+                var sql = @"UPDATE IAMNO_JOINT_REVIEW_LIST        
+                            SET
+                                EXEC_BRANCH_CODE = :branchcode
+                                , EXEC_OU_ID = :ouid
+                                , EXEC_USER_ID = :userid 
+                                , REVIEW_DATE = SYSDATE
+                                , DECIDE_MARK = :decidemark
+                                , REVIEW_COMMENT = :reviewcomment
+                                , TXT_DATE = SYSDATE
+                                , TXT_USER_ID = :userId 
+                            WHERE APPLY_NO = :applyno  
+                                AND REVIEW_BRANCH_CODE = :branchcode
+                                AND REVIEW_OU_ID = :ouid 
+                                AND REVIEW_MGR_ID = :userid ";
+
+                var paramList = new
+                {
+                    applyno = applyNo,
+                    ouid = requestDto.ReviewOuId,
+                    branchCode = requestDto.ReviewBranchCode,
+                    userid = requestDto.ReviewMgrId,
+                    decidemark = requestDto.DecideMark,
+                    reviewcomment = (string.IsNullOrEmpty(ReviewComment) ? (object)DBNull.Value : ReviewComment)
+                };
+
+                await connection.ExecuteAsync(sql, paramList, transaction);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertJointReviewList 更新失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// SQL200 使用者權限申請主檔
+        /// </summary>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task UpdateReviewRgtMst(OracleConnection connection, OracleTransaction transaction, string applyNo, string loginUserId, string decideMark)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-UpdateRgtMst");
+            try
+            {
+                var sql = @"
+                     UPDATE IAMNO_REVIEW_RGT_MST
+                        SET APPLY_STATUS = DECODE(:decideMark,'','A','0','A','1','G','C'), --:s.核定註記,'0'或空值表申請中
+                            DECIDE_USER_ID = :loginUserId,
+                            DECIDE_DATE    = sysdate,
+                            TXT_USER_ID    = :loginUserId,
+                            TXT_DATE       = sysdate
+                      WHERE APPLY_NO       = :applyNo ";
+
+                // 定義 param 變數
+                var param = new
+                {
+                    decideMark,
+                    loginUserId,
+                    applyNo
+                };
+
+                await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB UpdateRgtMst 寫入失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 寫入權限管理審查結果檔
+        /// </summary>
+        /// <param name="transaction"></param>
+        /// <param name="reviewFlowCtrl"></param>
+        /// <returns></returns>
+        public async Task<int> InsertReviewFlowRecord(OracleConnection connection, OracleTransaction transaction, ReviewFlowCtrl dto)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewFlowRecord");
+            try
+            {
+                var sql = @"
+                    INSERT INTO IAMNO_REVIEW_PROC_REC (
+                                  BUS_CODE
+                                , APPLY_NO
+                                , FLOW_VERSION
+                                , ADD_TIME
+                                , REVIEW_ORDER_TYPE
+                                , REVIEW_ORDER
+                                , STEP_NO
+                                , REVIEW_BRANCH_CODE
+                                , REVIEW_OU_ID
+                                , REVIEW_MGR_ID
+                                , REVIEW_ORG_LEVEL_ID
+                                , EXEC_BRANCH_CODE
+                                , EXEC_OU_ID
+                                , EXEC_USER_ID
+                                , REVIEW_DATE
+                                , DECIDE_MARK
+                                , REVIEW_COMMENT
+                                , JOINT_REVIEW_MARK
+                                , JOINT_REVIEW_REASON
+                                , MEMO
+                                , SEND_HIGHER_APPROVAL
+                                , TXT_SOURCE_ID
+                                , TXT_USER_ID
+                                , TXT_DATE
+                       ) VALUES (
+                                  :BusCode
+                                , :ApplyNo
+                                , 1
+                                , SYSTIMESTAMP
+                                , :ReviewOrderType
+                                , :ThisReviewOrder
+                                , :ThisStepNo
+                                , :ThisReviewBranchCode
+                                , :ThisReviewOuId
+                                , :ThisReviewerId
+                                , :ThisReviewOrgLevelId
+                                , :ExecBranchCode
+                                , :ExecOuId
+                                , :ExecUserId
+                                , SYSDATE
+                                , :DecideMark 
+                                , :ReviewComment
+                                , :JointReviewMark
+                                , :JointReviewReason
+                                , :Memo
+                                , :SendHigherApproval
+                                , :TxtSourceId
+                                , :TxtUserId
+                                , SYSDATE
+                                )  ";
+
+                var param = new
+                {
+                    dto.BusCode,                        // 系統代碼
+                    dto.ApplyNo,                        // 申請單號
+                    ReviewOrderType = string.IsNullOrEmpty(dto.ThisReviewOrder) ? null : dto.ThisReviewOrder.Substring(0, 1), // 審查階段類型
+                    dto.ThisReviewOrder,        // 審查階段
+                    dto.ThisStepNo,                  // 步驟
+                    ThisReviewBranchCode = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewBranchCode, // 分行
+                    ThisReviewOuId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewOuId,          // 單位
+                    ThisReviewerId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewerId,          // 審查人
+                    ThisReviewOrgLevelId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewOrgLevelId, // 職等
+                    ExecBranchCode = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisExecBranchCode,          // 執行分行
+                    ExecOuId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisExecReviewOuId,                      // 執行單位
+                    ExecUserId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisExecReviewerId,                  // 執行人
+                    dto.DecideMark,                  // 審查決定
+                    ReviewComment = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? null : dto.ReviewComment,            // 審查意見
+                    dto.JointReviewMark,        // 會審註記
+                    dto.JointReviewReason,    // 會審原因
+                    dto.Memo,                              // 備註
+                    dto.SendHigherApproval,  // 是否送上級主管決行
+                    TxtSourceId = dto.TxtSourseID, // 來源代碼
+                    TxtUserId = !string.IsNullOrEmpty(dto.LoginUserId) ? dto.LoginUserId : dto.ThisReviewerId // 當前登入者或執行人
+                };
+
+                return await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                //activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertReviewFlowRecord 新增 IAMNO_REVIEW_PROC_REC 失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// SQL9210 新增權限管理審查流程管控檔
+        /// </summary>
+        /// <param name="transaction"></param>
+        /// <param name="reviewFlowCtrl"></param>
+        /// <returns></returns>
+        public async Task<int> InsertReviewFlowCrtl(OracleConnection connection, OracleTransaction transaction, ReviewFlowCtrl reviewFlowCtrl)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewFlowCrtl");
+            try
+            {
+                var sql = @"
+                    INSERT INTO IAMNO_REVIEW_FLOW_CTRL (
+                                FLOW_PROC_NO
+                              , FLOW_VERSION
+                              , BUS_CODE
+                              , FORM_TYPE
+                              , APPLY_TYPE
+                              , APPLY_DATE
+                              , APPLY_DESC
+                              , JOINT_REVIEW_MARK
+                              , MULTI_USER_MARK
+                              , SUBMIT_BRANCH_CODE
+                              , SUBMIT_USER_ID
+                              , SUBMIT_OU_ID
+                              , SUBMIT_ORG_LEVEL_ID
+                              , APPLY_BRANCH_CODE
+                              , APPLY_USER_ID
+                              , APPLY_OU_ID
+                              , REVIEW_ORDER
+                              , STEP_NO
+                              , REVIEW_BRANCH_CODE
+                              , REVIEW_MGR_ID
+                              , REVIEW_ORG_LEVEL_ID
+                              , REVIEW_STATUS
+                              , EXEC_BRANCH_CODE --真正的執行者(loginInBranchCode)
+                              , EXEC_USER_ID  -- 真正的執行者(loginIn)
+                              , REVIEW_DATE
+                              , NEXT_REVIEW_ORDER
+                              , NEXT_STEP_NO 
+                              , NEXT_REVIEW_BRANCH_CODE
+                              , NEXT_REVIEW_MGR_ID
+                              , FLOW_RTN_NO
+                              , FLOW_MSG
+                              , MEMO
+                              , WLIST_MARK
+                              , WLIST_S_DATE
+                              , WLIST_E_DATE
+                              , CREATE_USER_ID 
+                              , CREATE_DATE
+                              , TXT_SOURCE_ID
+                              , TXT_USER_ID -- 真正的執行者 EXEC_USER_ID
+                              , TXT_DATE
+                              , USER_ROLE_BRANCH_CODE
+                     ) VALUES (
+                                :ApplyNo
+                              , 1
+                              , :BusCode
+                              , :FormType
+                              , :ApplyType
+                              , trunc(sysdate)
+                              , :ApplyDesc
+                              , :CrossReveiwMark
+                              , :MultiUserMark
+                              , :SubmitBranchCode
+                              , :SubmitterId
+                              , :SubmitterOuId
+                              , :SubmitterOrgLevelId
+                              , :ApplyBranchCode
+                              , :ApplyUserId
+                              , :ApplyOuId
+                              , :ThisReviewOrder
+                              , :ThisStepNo  
+                              , :ThisReviewBranchCode
+                              , :ThisReviewerId
+                              , :ThisReviewOrgLevelId
+                              , '0'              
+                              , :ExecBranchCode -- 真正的執行者(loginInBranchCode)
+                              , :ExecUserId  -- 真正的執行者(loginIn)
+                              , SysDate    
+                              , :NextReviewOrder
+                              , :NextStepNo
+                              , :NextReviewBranchCode
+                              , :NextReviewerId
+                              , null
+                              , null
+                              , null
+                              , :WListMark
+                              , :WListSDate
+                              , :WListEDate
+                              , :CreateUserId 
+                              , SysDate
+                              , :TxtSourceId
+                              , :TxtUserId --真正的執行者 EXEC_USER_ID
+                              , SysDate
+                              , :UserRoleBranchCode
+                              ) ";
+
+                // 定義 param 變數
+                var param = new
+                {
+                    reviewFlowCtrl.ApplyNo,
+                    reviewFlowCtrl.BusCode,
+                    reviewFlowCtrl.FormType,
+                    reviewFlowCtrl.ApplyType,
+                    reviewFlowCtrl.ApplyDesc,
+                    CrossReveiwMark = reviewFlowCtrl.JointReveiwMark ? "Y" : "N",
+                    MultiUserMark = reviewFlowCtrl.MultiUserMark ? "Y" : "N",
+                    reviewFlowCtrl.SubmitBranchCode,
+                    reviewFlowCtrl.SubmitterId,
+                    SubmitterOuId = reviewFlowCtrl.SubmitOuId,
+                    SubmitterOrgLevelId = reviewFlowCtrl.SubmitOrgLevelId,
+                    reviewFlowCtrl.ApplyBranchCode,
+                    ApplyUserId = reviewFlowCtrl.ApplyerId ?? reviewFlowCtrl.SubmitterId,
+                    ApplyOuId = reviewFlowCtrl.ApplyOuId != null && reviewFlowCtrl.ApplyOuId.Count() > 0 ? reviewFlowCtrl.ApplyOuId : reviewFlowCtrl.SubmitOuId,
+                    reviewFlowCtrl.ThisReviewOrder,
+                    reviewFlowCtrl.ThisStepNo,
+                    reviewFlowCtrl.ThisReviewBranchCode,
+                    reviewFlowCtrl.ThisReviewerId,
+                    reviewFlowCtrl.ThisReviewOrgLevelId,
+                    ExecBranchCode = reviewFlowCtrl.ThisExecBranchCode, // 真正的執行者(loginInBranchCode)
+                    ExecUserId = reviewFlowCtrl.ThisExecReviewerId,  // 真正的執行者(loginIn)
+                    reviewFlowCtrl.NextReviewOrder,
+                    reviewFlowCtrl.NextStepNo,
+                    reviewFlowCtrl.NextReviewBranchCode,
+                    reviewFlowCtrl.NextReviewerId,
+                    WListMark = (object)(string.IsNullOrEmpty(reviewFlowCtrl.WListMark) ? DBNull.Value : reviewFlowCtrl.WListMark),
+                    WListSDate = (object)(reviewFlowCtrl.WListSDate == null ? DBNull.Value : reviewFlowCtrl.WListSDate),
+                    WListEDate = (object)(reviewFlowCtrl.WListEDate == null ? DBNull.Value : reviewFlowCtrl.WListEDate),
+                    CreateUserId = reviewFlowCtrl.ThisExecReviewerId,
+                    TxtSourceId = "IAMNC2020S01",
+                    TxtUserId = reviewFlowCtrl.ThisExecReviewerId,
+                    UserRoleBranchCode = reviewFlowCtrl.UserRoleBranchCode ?? (Object?)DBNull.Value,
+                };
+
+                // 執行查詢
+                return await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                //activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertReviewFlowCrtl 新增 IAMNO_REVIEW_PROC_REC 失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        ///  SQL9220 更新權限管理審查流程管控檔
+        /// </summary>
+        /// <param name="transaction"></param>
+        /// <param name="reviewFlowCtrl"></param>
+        /// <returns></returns>
+        public async Task<int> UpdateReviewFlowCrtl(OracleConnection connection, OracleTransaction transaction, ReviewFlowCtrl dto)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-UpdateReviewFlowCrtl");
+            try
+            {
+                var sql = @"
+                    UPDATE IAMNO_REVIEW_FLOW_CTRL
+                       SET REVIEW_ORDER            = :gThisFlowOrder,
+                           STEP_NO                 = :gThisStepNo, 
+                           REVIEW_BRANCH_CODE      = :gThisFlowBranchCode,
+                           REVIEW_MGR_ID           = :gThisFlowUserId,
+                           REVIEW_ORG_LEVEL_ID     = :gThisFlowOrgLevelId,
+                           EXEC_BRANCH_CODE        = :gThisFlowExecBranchCode,
+                           EXEC_USER_ID            = :gThisFlowExecUserId,
+                           REVIEW_DATE             = sysdate,
+                           REVIEW_STATUS           = :designMark,
+                           NEXT_REVIEW_ORDER       = :gNextReviewOrder,
+                           NEXT_STEP_NO            = :gNextStepNo,
+                           NEXT_REVIEW_BRANCH_CODE = :gNextReviewBranchCode,
+                           NEXT_REVIEW_MGR_ID      = :gNextReviewMgrId,
+                           FLOW_RTN_NO             = NULL,
+                           FLOW_MSG                = NULL,
+                           MEMO                    = :memo,
+                           TXT_SOURCE_ID           = :txtSourceId,
+                           TXT_USER_ID             = :gLoginUserID,
+                           TXT_DATE                = sysdate
+                     WHERE FLOW_PROC_NO            = :applyNo ";
+
+                // 定義 param 變數
+                var param = new
+                {
+                    gThisFlowOrder = dto.ThisReviewOrder,
+                    gThisStepNo = dto.ThisStepNo,
+                    gThisFlowBranchCode = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewBranchCode,
+                    gThisFlowUserId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewerId,
+                    gThisFlowOrgLevelId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisReviewOrgLevelId,
+                    gThisFlowExecBranchCode = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisExecBranchCode,
+                    gThisFlowExecUserId = dto.ThisReviewOrder == ReviewFlowKeyEnums.JointReview.GetReviewFlowKey() ? "X" : dto.ThisExecReviewerId,
+                    designMark = dto.DecideMark,
+                    gNextReviewOrder = dto.NextReviewOrder,
+                    gNextStepNo = dto.NextStepNo,
+                    gNextReviewBranchCode = dto.NextReviewBranchCode,
+                    gNextReviewMgrId = dto.NextReviewerId,
+                    gLoginUserID = dto.LoginUserId,
+                    applyNo = dto.ApplyNo,
+                    txtSourceId = dto.TxtSourseID,
+                    memo = dto.Memo,
+                };
+
+                // 執行查詢
+                return await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                //activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB UpdateReviewFlowCrtl 更新 IAMNO_REVIEW_FLOW_CTRL 失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 更新主檔
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="loginUserId"></param>
+        /// <param name="decideMark"></param>
+        /// <returns></returns>
+        public async Task UpdateReviewUser(OracleConnection connection, OracleTransaction transaction, string applyNo, string loginUserId, string decideMark)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-UpdateReviewUser");
+            try
+            {
+                var sql = @"
+                     UPDATE IAMNO_REVIEW_USER
+                        SET DECIDE_MARK  = :decideMark,
+                            DECIDE_DATE  = sysdate,
+                            TXT_USER_ID  = :loginUserId,
+                            TXT_DATE     = sysdate
+                      WHERE APPLY_NO     = :applyNo ";
+
+                // 定義 param 變數
+                var param = new
+                {
+                    decideMark,
+                    loginUserId,
+                    applyNo
+                };
+
+                await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB UpdateReviewUser 寫入失敗");
+                throw;
+            }
+        }
+
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="systemId"></param>
+        /// <param name="branchCode"></param>
+        /// <param name="userId"></param>
+        /// <param name="selectedRoleList"></param>
+        /// <returns></returns>
+        public async Task DeleteRelUserRole(OracleConnection connection, OracleTransaction transaction, string systemId, string branchCode, List<AppliedUsersEntity> appliedUsers, List<string> selectedRoleList)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-DeleteUserRole");
+            try
+            {
+                var sql = @"
+                    DELETE FROM IAMNO_REL_USER_ROLE
+                          WHERE SYSTEM_CODE  = :SystemId
+                            AND BRANCH_CODE = :branchCode
+                            AND USER_ID = :userId
+                            AND ROLE_ID = :roleId ";
+                // 定義 param 變數
+                foreach (var user in appliedUsers)
+                {
+                    foreach (var role in selectedRoleList)
+                    {
+                        var param = new
+                        {
+                            systemId,
+                            branchCode,
+                            userId = user.USER_ID,
+                            roleId = role
+                        };
+                        await connection.ExecuteAsync(sql, param, transaction);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB DeleteUserRole 寫入失敗");
+                throw;
+            }
+        }
+
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="systemId"></param>
+        /// <param name="branchCode"></param>
+        /// <param name="userId"></param>
+        /// <param name="selectedRoleList"></param>
+        /// <returns></returns>
+        public async Task InsertRelUserRole(OracleConnection connection, OracleTransaction transaction, string systemId, string branchCode, string SubmitterId, List<AppliedUsersEntity> appliedUsers, List<string> selectedRoleList)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-DeleteUserRole");
+            try
+            {
+                var sql = @"
+                INSERT INTO IAMNO_REL_USER_ROLE (
+                            SYSTEM_CODE
+                          , BRANCH_CODE
+                          , USER_ID
+                          , ROLE_ID
+                          , TXT_USER_ID
+                          , TXT_DATE
+                ) VALUES (
+                            :systemId
+                          , :branchCode
+                          , :userId
+                          , :roleId
+                          , :txtuserId
+                          , sysdate
+                        ) ";
+
+                // 定義 param 變數
+                //var paramList = selectedRoleList.Select(roleId => new
+                //{
+                //    systemId,
+                //    branchCode,
+                //    userId,
+                //    roleId = selectedRoleList
+                //});
+
+                foreach (var user in appliedUsers)
+                {
+                    foreach (var role in selectedRoleList)
+                    {
+                        var param = new
+                        {
+                            systemId,
+                            branchCode,
+                            userId = user.USER_ID,
+                            roleId = role,
+                            txtuserId = SubmitterId
+                        };
+                        await connection.ExecuteAsync(sql, param, transaction);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB InsertRelUserRole 寫入失敗");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 新增申请角色资料明细档 - 插入到 IAMNO_REVIEW_ROLE_FUN (DATA_TYPE = 'R')
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="transaction"></param>
+        /// <param name="applyNo"></param>
+        /// <param name="request"></param>
+        /// <returns></returns>
+        public async Task InsertAppliedRoles(OracleConnection connection, OracleTransaction transaction, string applyNo, ApprovalRequestDto request)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertAppliedRoles");
+            try
+            {
+                if (request.SelectedRolesId == null || request.SelectedRolesId.Count == 0)
+                {
+                    _nLogger.Warn($"InsertAppliedRoles: SelectedRolesId 为空或数量为 0，跳过插入。ApplyNo={applyNo}");
+                    return;
+                }
+
+                var sql = @"
+                    INSERT INTO IAMNO_REVIEW_ROLE_FUN (
+                                APPLY_NO
+                              , FORM_TYPE
+                              , APPLY_TYPE
+                              , SYSTEM_CODE
+                              , DATA_TYPE
+                              , RIGHT_ID
+                              , MGR_OU_ID
+                              , TXT_DATE
+                              , TXT_USER_ID
+                    ) VALUES (
+                                :ApplyNo
+                              , :FormType
+                              , :ApplyType
+                              , :SystemCode
+                              , 'R'
+                              , :RightId
+                              , NULL
+                              , SYSDATE
+                              , :TxtUserId
+                    )";
+
+                // 为每个选取的角色创建参数
+                var paramList = request.SelectedRolesId.Select(roleId => new
+                {
+                    ApplyNo = applyNo,
+                    FormType = request.FormType,
+                    ApplyType = request.ApplyType,
+                    SystemCode = request.SystemId,
+                    RightId = roleId,
+                    TxtUserId = request.SubmitterId
+                }).ToList();
+
+                await connection.ExecuteAsync(sql, paramList, transaction);
+
+                _nLogger.Info($"InsertAppliedRoles 成功插入 {paramList.Count} 笔角色资料到 IAMNO_REVIEW_ROLE_FUN");
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, $"OracleDB InsertAppliedRoles 新增申请角色资料明细档失败。ApplyNo={applyNo}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 新增IAMI_USER
+        /// </summary>
+        /// <param name="transaction"></param>
+        /// <param name="reviewFlowCtrl"></param>
+        /// <returns></returns>
+        public async Task<int> InsertUser(OracleConnection connection, OracleTransaction transaction, ApplicationDetailEntity entity, string loginUserId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewFlowRecord");
+            try
+            {
+                var sql = @"
+                        INSERT INTO IAMNO_USER (
+                            BRANCH_CODE
+                            , USER_ID
+                            , USER_NAME
+                            , PASSWORD
+                            , USER_DESC
+                           -- , ID_ENABLE
+                            , NEED_CHANPSWD
+                            , VALID_S_DATE
+                            , VALID_E_DATE
+                            , MGR_USER_ID
+                            , USER_KIND
+                            , OU_ID
+                            , TXT_DATE
+                            , TXT_USER_ID
+                            , WLIST_MARK
+                            , WLIST_S_DATE
+                            , WLIST_E_DATE
+                            , PRINTER_GROUP
+                        ) VALUES (
+                            :branchCode
+                            , :userId   
+                            , :userName
+                            , :password    
+                            , :userDesc
+                         --   , 'Y'
+                            , 'Y'
+                            , :SDate
+                            , :EDate
+                            , :mgrId
+                            , :userKind
+                            , :ouId
+                            , SYSDATE                               -- TXT_DATE
+                            , :procUserId
+                            , :wlistMark
+                            , :wlistSDate
+                            , :wlistEDate
+                            , :PrinterGroup
+                        )";
+
+                var param = new
+                {
+                    branchCode = entity.APPLY_BRANCH_CODE?.Trim(),      // 分行/分區別
+                    userId = entity.USER_ID?.Trim(),          // 使用者帳號
+                    userName = entity.USER_NAME?.Trim(),              // 使用者名稱
+
+                    // 明碼密碼，交給 change_v1.encrypt() 處理
+                    password = entity.PASSWORD,                       // 密碼
+
+                    userDesc = string.IsNullOrWhiteSpace(entity.USER_DESC)
+                                    ? null
+                                    : entity.USER_DESC.Trim(),          // 使用者說明
+
+                    // 你的 _dateExtentions 轉成 yyyy/MM/dd 字串
+                    SDate = entity.SDATE_GregorianYear,
+                    EDate = entity.EDATE_GregorianYear,
+
+                    mgrId = string.IsNullOrWhiteSpace(entity.MGR_USER_ID)
+                                    ? null
+                                    : entity.MGR_USER_ID.Trim(),
+                    userKind = entity.USER_KIND,                        // 使用者類別
+                    ouId = entity.APPLY_OU_ID,                      // 單位代碼
+
+                    procUserId = loginUserId,                           // 當前處理人
+
+                    wlistMark = entity.WLIST_MARK,                    // 白名單註記
+
+                    // 白名單日期：有值才轉，沒值就傳 null
+                    wlistSDate = string.IsNullOrEmpty(entity.WLIST_S_DATE)
+                        ? null
+                        : entity.WLIST_S_DATE_GregorianYear,
+
+                    wlistEDate = string.IsNullOrEmpty(entity.WLIST_E_DATE)
+                        ? null
+                        : entity.WLIST_E_DATE_GregorianYear,
+
+                    PrinterGroup = string.IsNullOrEmpty(entity.PRINTER_GROUP)
+                        ? null
+                        : entity.PRINTER_GROUP
+                };
+
+                return await connection.ExecuteAsync(sql, param, transaction);
+
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, $"OracleDB InsertAppliedRoles 新增申请角色资料明细档失败。ApplyNo={entity.APPLY_NO}");
+                throw;
+            }
+
+        }
+
+        // <summary>
+        /// 修改IAMI_USER
+        /// </summary>
+        /// <param name="transaction"></param>
+        /// <param name="reviewFlowCtrl"></param>
+        /// <returns></returns>
+        public async Task<int> UpdateUser(OracleConnection connection, OracleTransaction transaction, ApplicationDetailEntity entity, string loginUserId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertReviewFlowRecord");
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("UPDATE IAMNO_USER");
+                sb.AppendLine("   SET USER_NAME = :userName,");
+
+                // 只有 RESET_PWD_MARK = 'Y' 且 password 不為空時才更新密碼
+                if (entity.RESET_PWD_MARK == "Y" && !string.IsNullOrWhiteSpace(entity.PASSWORD))
+                {
+                    sb.AppendLine(" PASSWORD = :password,");
+                }
+
+                if (!string.IsNullOrWhiteSpace(entity.USER_DESC))
+                {
+                    sb.AppendLine(" USER_DESC = :userDesc,");
+                }
+                sb.AppendLine(" ID_ENABLE = 'Y',");
+
+                //// ID_LOCK_STATE 部分：N = 清掉鎖定，其它 = 寫入對應碼
+                //if (accountLocked == "N")
+                //{
+                //    sb.AppendLine(" ID_LOCK_STATE = NULL,");
+                //}
+                //else
+                //{
+                //    sb.AppendLine(" ID_LOCK_STATE = :accountLocked,");
+                //}
+
+                sb.AppendLine(" USER_KIND = :userKind,");
+                sb.AppendLine(" NEED_CHANPSWD = :changePassword,");
+                sb.AppendLine(" VALID_S_DATE = :sDate,");
+                sb.AppendLine(" VALID_E_DATE = :eDate,");
+                sb.AppendLine(" MGR_USER_ID = :mgrId,");
+                sb.AppendLine(" OU_ID = :ouId,");
+
+                // ===== 鎖定/解鎖相關欄位（直接沿用 VB 版邏輯） =====
+                //sb.AppendLine(" LAST_SUCCLOGIN  = CASE");
+                //sb.AppendLine(" WHEN (ID_LOCK_STATE IS NOT NULL AND :accountLocked = 'N')");
+                //sb.AppendLine(" OR (NVL(ID_ENABLE, '@') = 'N' AND :idEnabled = 'Y')");
+                //sb.AppendLine(" THEN SYSDATE");
+                //sb.AppendLine(" ELSE LAST_SUCCLOGIN");
+                //sb.AppendLine(" END,");
+
+                //sb.AppendLine(" CON_FAULT = DECODE(");
+                //sb.AppendLine(" ID_LOCK_STATE,");
+                //sb.AppendLine(" NULL, CON_FAULT,");
+                //sb.AppendLine(" DECODE(:accountLocked, 'N', 0, CON_FAULT)");
+                //sb.AppendLine(" ),");
+
+                //sb.AppendLine(" NONCON_FAULT = DECODE(");
+                //sb.AppendLine(" ID_LOCK_STATE,");
+                //sb.AppendLine(" NULL, NONCON_FAULT,");
+                //sb.AppendLine(" DECODE(:accountLocked, 'N', 0, NONCON_FAULT)");
+                //sb.AppendLine(" ),");
+
+                //sb.AppendLine(" LAST_LOCK_DATE  = DECODE(");
+                //sb.AppendLine(" ID_LOCK_STATE,");
+                //sb.AppendLine(" NULL, DECODE(:accountLocked, '9', SYSDATE, LAST_LOCK_DATE),");
+                //sb.AppendLine(" LAST_LOCK_DATE");
+                //sb.AppendLine(" ),");
+
+                // ===== 共同欄位 =====
+                sb.AppendLine(" TXT_USER_ID = :procUserId,");
+                sb.AppendLine(" TXT_DATE = SYSDATE,");
+                sb.AppendLine(" WLIST_MARK = :wlistMark,");
+                sb.AppendLine(" WLIST_S_DATE = CASE");
+                sb.AppendLine(" WHEN :wlistSDate IS NULL THEN NULL");
+                sb.AppendLine(" ELSE :wlistSDate");
+                sb.AppendLine(" END,");
+                sb.AppendLine(" WLIST_E_DATE = CASE");
+                sb.AppendLine(" WHEN :wlistEDate IS NULL THEN NULL");
+                sb.AppendLine(" ELSE :wlistEDate");
+                sb.AppendLine(" END,");
+                sb.AppendLine(" PRINTER_GROUP = :PrinterGroup");
+                sb.AppendLine(" WHERE BRANCH_CODE = :branchCode");
+                sb.AppendLine(" AND USER_ID = :userId");
+
+                var sql = sb.ToString();
+
+                var param = new
+                {
+                    branchCode = entity.APPLY_BRANCH_CODE?.Trim(),
+                    userId = entity.APPLY_USER_ID?.Trim(),
+                    userName = entity.USER_NAME?.Trim(),
+                    password = entity.PASSWORD,
+                    userDesc = (entity.USER_DESC ?? string.Empty).Trim(),
+                    //accountLocked = accountLocked,
+                    userKind = entity.USER_KIND,
+                    changePassword = entity.RESET_PWD_MARK, // Y/N
+                    sDate = entity.SDATE_GregorianYear,
+                    eDate = entity.EDATE_GregorianYear,
+                    mgrId = (entity.MGR_USER_ID ?? string.Empty).Trim(),
+                    ouId = entity.APPLY_OU_ID,
+                    procUserId = loginUserId,
+                    wlistMark = entity.WLIST_MARK,   // Y/N
+                    // 白名單日期：有值才轉，沒值就傳 null
+                    wlistSDate = string.IsNullOrEmpty(entity.WLIST_S_DATE)
+                        ? null
+                        : entity.WLIST_S_DATE_GregorianYear,
+
+                    wlistEDate = string.IsNullOrEmpty(entity.WLIST_E_DATE)
+                        ? null
+                        : entity.WLIST_E_DATE_GregorianYear,
+                    PrinterGroup = string.IsNullOrEmpty(entity.PRINTER_GROUP)
+                        ? null
+                        : entity.PRINTER_GROUP,
+                };
+
+                return await connection.ExecuteAsync(sql, param, transaction);
+            }
+            catch (Exception ex)
+            {
+                //activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "OracleDB IAMNO_USER 新增 IAMNO_REVIEW_PROC_REC 失敗");
+                throw;
+            }
+
+        }
+    }
+}

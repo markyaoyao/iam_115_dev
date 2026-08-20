@@ -1,0 +1,1665 @@
+import axios from "axios";
+import { responseErr } from "../../utils/apiUtils.js";
+import { API_BASE_URL } from "../../../server.js";
+
+const iamncController = {};
+
+// 獲取基礎URL（向下相容）
+function requireBaseUrl() {
+  return API_BASE_URL.replace(/\/+$/, "");
+}
+
+// 向下相容的錯誤處理（保留原有邏輯）
+function handleErr(error, res) {
+  // 使用新的統一錯誤處理
+  responseErr(res, error);
+}
+
+// 建立完整 URL 並附加查詢參數（自動忽略空值）
+function buildUrl(path, query) {
+  const base = requireBaseUrl();
+
+  // 只在本地環境（localhost）時才加入 /iamncapi 前綴
+  const isLocalhost = base.includes("localhost");
+  const apiPrefix = isLocalhost ? "/iamncapi" : "";
+
+  let url = base + apiPrefix + path;
+  if (query && typeof query === "object") {
+    const params = new URLSearchParams();
+    Object.entries(query).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") params.append(k, v);
+    });
+    const qs = params.toString();
+    if (qs) url += (url.includes("?") ? "&" : "?") + qs;
+  }
+  return url;
+}
+
+/**
+ * 從 req.query 或 req.body 提取參數（支持大小寫不敏感）
+ * @param {object} source - req.query 或 req.body
+ * @param {string[]} paramNames - 需要提取的參數名稱數組（使用 camelCase）
+ * @returns {object} 提取後的參數對象（camelCase）
+ */
+function extractParams(source, paramNames) {
+  const result = {};
+  paramNames.forEach((name) => {
+    // 支持 PascalCase 和 camelCase
+    const pascalCase = name.charAt(0).toUpperCase() + name.slice(1);
+    const value = source[pascalCase] || source[name];
+    if (value !== undefined && value !== null && value !== "") {
+      result[name] = value;
+    }
+  });
+  return result;
+}
+
+/**
+ * 將 camelCase 參數對象轉換為 PascalCase（用於發送給 .NET 後端）
+ * @param {object} params - camelCase 格式的參數對象
+ * @returns {object} PascalCase 格式的參數對象
+ */
+function toPascalCase(params) {
+  const result = {};
+  Object.entries(params).forEach(([key, value]) => {
+    const pascalKey = key.charAt(0).toUpperCase() + key.slice(1);
+    result[pascalKey] = value;
+  });
+  return result;
+}
+
+/**
+ * 驗證必填參數
+ * @param {object} params - 參數對象
+ * @param {string[]} requiredFields - 必填欄位名稱數組
+ * @returns {object|null} 如果有缺失則返回錯誤對象，否則返回 null
+ */
+function validateRequired(params, requiredFields) {
+  for (const field of requiredFields) {
+    if (!params[field] || params[field].toString().trim() === "") {
+      return {
+        success: false,
+        message: `缺少或空白的必填參數: ${field}`,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * 驗證路徑參數
+ * @param {object} params - 路徑參數對象
+ * @param {string[]} requiredParams - 必填參數名稱
+ * @returns {object|null} 如果有缺失則返回錯誤對象，否則返回 null
+ */
+function validatePathParams(params, requiredParams) {
+  for (const field of requiredParams) {
+    if (!params[field]) {
+      return {
+        success: false,
+        message: `缺少 ${field} 參數`,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * 構建帶路徑參數的 URL 路徑
+ * @param {string} template - 路徑模板，例如 "/test/{systemId}/{roleId}"
+ * @param {object} params - 參數對象
+ * @returns {string} 替換後的路徑
+ */
+function buildPathWithParams(template, params) {
+  let path = template;
+  Object.entries(params).forEach(([key, value]) => {
+    path = path.replace(`{${key}}`, encodeURIComponent(value));
+  });
+  return path;
+}
+
+/**
+ * 發送請求到後端 API
+ * @param {string} method - HTTP 方法
+ * @param {string} url - 完整 URL
+ * @param {object} body - 請求 body
+ * @param {object} res - Express response 物件
+ */
+async function doRequest(method, url, body, res, originalReq = null) {
+  try {
+    console.log(`[DEBUG] doRequest - ${method.toUpperCase()} ${url}`);
+
+    // 基本 headers
+    const headers = { "Content-Type": "application/json" };
+
+    // 如果有原始請求，傳遞重要的 headers
+    if (originalReq) {
+      const headersToForward = ["x-user-id", "x-branch-code", "authorization"];
+      headersToForward.forEach((headerName) => {
+        if (originalReq.headers[headerName]) {
+          headers[headerName] = originalReq.headers[headerName];
+          console.log(
+            `[DEBUG] doRequest - Forwarding header ${headerName}: ${originalReq.headers[headerName]}`
+          );
+        }
+      });
+    }
+
+    const cfg = {
+      method: method.toLowerCase(),
+      url,
+      headers,
+      validateStatus: () => true, // 接受所有狀態碼
+    };
+
+    console.log(
+      `[DEBUG] doRequest - Request headers:`,
+      JSON.stringify(cfg.headers, null, 2)
+    );
+
+    if (["post", "put", "patch", "delete"].includes(cfg.method) && body) {
+      cfg.data = body;
+    }
+    const response = await axios(cfg);
+    console.log(
+      `[DEBUG] doRequest - Response: ${response.status} ${response.statusText}`
+    );
+    console.log(`[DEBUG] doRequest - Response data:`, response.data);
+
+    // 正確傳遞後端的狀態碼
+    return res.status(response.status).json(response.data);
+  } catch (error) {
+    console.error(`[ERROR] doRequest - Network error:`, error.message);
+    // 只有在網路錯誤或其他非 HTTP 錯誤時才會到這裡
+    return handleErr(error, res);
+  }
+}
+
+// ================== 現有功能（已統一回傳格式） ==================
+// IAMNC2020 查詢角色檔及使用者角色關聯檔之角色與已授權角色資料
+iamncController.getUserRoleMapping = async (req, res) => {
+  try {
+    const url = buildUrl("/iamnc2020n01/UserRoleMapping/search/");
+    return doRequest("post", url, req.body, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMCommon CheckUserAndManager
+iamncController.checkUserAndManager = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["userId"]);
+    const validationError = validateRequired(params, ["userId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnccommon/CheckUserAndManager", params),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 初始化資料
+iamncController.initData = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["loginUserId"]);
+    const validationError = validateRequired(params, ["loginUserId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc2010n01/initData", params),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 角色清單（systemId, ouId, applyType 必填；roleKind 選填）
+iamncController.authorityRolenPharse = async (req, res) => {
+  try {
+    const params = extractParams(req.query, [
+      "systemId",
+      "ouId",
+      "roleKind",
+      "applyType",
+    ]);
+    const validationError = validateRequired(params, [
+      "systemId",
+      "ouId",
+      "applyType",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc2010n01/AuthorityRolenPharse", params),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 查詢角色檔及使用者角色關聯檔之角色與已授權角色資料
+iamncController.currentRoleFunctionMapping = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId", "roleId", "roleKind"]);
+    const validationError = validateRequired(params, ["systemId", "roleId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc2010n01/currentRoleFunctionMapping", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 搜尋申請紀錄
+iamncController.applicationrecords = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc2010n01/ApplicationRecords/search/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 自訂角色功能權限提交
+iamncController.customRoleFunPermission = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc2010n01/customRoleFunPermission/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 自訂角色權限申請
+iamncController.CustomRolePermissionRequest = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc2010n01/CustomRolePermissionRequest/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 自訂角色權限刪除
+iamncController.CustomRolePermission = async (req, res) => {
+  try {
+    return doRequest(
+      "delete",
+      buildUrl("/iamnc2010n01/CustomRolePermission/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC2010 取得專案角色類別
+iamncController.loadingRoleKinds = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc2010n01/RoleKinds/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== 新增模組 API ==================
+// IAMCommon (其他通用代碼/單位)
+iamncController.getApplReasonPhrases = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl("/IAMCommon/pharseCode", req.query),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.getUsersOfSameUnitByUnit = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl("/IAMCommon/GetUsersOfSameUnitByUnit", req.query),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.authorizedRoles = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl("/IAMNC2020N01/AuthorizedRoles", req.query),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.userOuList = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl("/IAMNC2020N01/UserOuList", req.query),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.checkUserInfo = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl("/IAMNC2020N01/CheckUserInfo", req.query),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.checkManagerExists = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl("/IAMNC2020N01/CheckManagerExists", req.query),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.submitRolePermission = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC2020N01/RolePermission"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.reviewFlow = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl(`/IAMNC2020N01/ReviewFlow/${encodeURIComponent(req.params.id)}`),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.roleFunSearch = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC2020N01/RoleFun/search/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.funSearch = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC2020N01/Fun/search/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.applicationRecordsSearch2020 = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC2020N01/ApplicationRecords/search/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.applicationDetail = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC2020N01/ApplicationDetail/"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.applicationDetailByKey = async (req, res) => {
+  try {
+    const applyNo = req.query.applyNo || req.body?.applyNo;
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC2020N01/ApplicationDetail/ByKey", { applyNo }),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.deleteApplication = async (req, res) => {
+  try {
+    return doRequest(
+      "delete",
+      buildUrl(
+        `/IAMNC2020N01/Application/${encodeURIComponent(req.params.id)}`
+      ),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC3000
+iamncController.pendingReviewList = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/IAMNC3000N01/PendingReviewList"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.branchCode = async (req, res) => {
+  try {
+    return doRequest("get", buildUrl("/IAMNC3000N01/BranchCode"), null, res);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.formType = async (req, res) => {
+  try {
+    return doRequest("get", buildUrl("/IAMNC3000N01/FormType"), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.exmLevel = async (req, res) => {
+  try {
+    return doRequest("get", buildUrl("/IAMNC3000N01/ExmLevel"), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// IAMNC3020
+iamncController.permissionReviewDetail = async (req, res) => {
+  try {
+    return doRequest(
+      "get",
+      buildUrl(
+        `/IAMNC3020N01/PermissionReviewDetail/${encodeURIComponent(
+          req.params.id
+        )}`
+      ),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+iamncController.submit = async (req, res) => {
+  try {
+    return doRequest("post", buildUrl("/IAMNC3020N01/submit/"), req.body, res);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== IAMNC1040N01 Organization Management ==================
+// 查詢組室別 - GET /iamncapi/iamnc1040n01/organization?branchCode=0&pageIndex=1
+iamncController.getOrganization = async (req, res) => {
+  try {
+    const params = extractParams(req.query, [
+      "branchCode",
+      "ouId",
+      "pageIndex",
+      "pageSize",
+      "ouName",
+      "loginUserId",
+    ]);
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1040n01/organization", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 組織管理初始化資料 - GET /iamncapi/iamnc1040n01/organization/InitData?userId=
+iamncController.getOrganizationInitData = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["userId"]);
+    const validationError = validateRequired(params, ["userId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1040n01/organization/InitData", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 新增組室別 - POST /iamncapi/iamnc1040n01/organization
+iamncController.createOrganization = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1040n01/organization"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 更新組室別 - PUT /iamncapi/iamnc1040n01/organization/{ouId}
+iamncController.updateOrganization = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, ["ouId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1040n01/organization/{ouId}",
+      req.params
+    );
+    return doRequest("put", buildUrl(path), req.body, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 刪除組室別 - DELETE /iamncapi/iamnc1040n01/organization/{branchCode}/{ouId}
+iamncController.deleteOrganization = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "branchCode",
+      "ouId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1040n01/organization/{branchCode}/{ouId}",
+      req.params
+    );
+    return doRequest("delete", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== IAMNC1050N01 User Management ==================
+// 1. 取得初始化資料 - GET /iamncapi/iamnc1050n01/user/init-data?userId=
+iamncController.getUserInitData = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["userId"]);
+    const validationError = validateRequired(params, ["userId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1050n01/user/init-data", params),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== IAMNC1010N01 Systems Management ==================
+// 查詢系統資料
+iamncController.getSystemInfo = async (req, res) => {
+  try {
+    const params = extractParams(req.query, [
+      "systemId",
+      "systemName",
+      "pageIndex",
+      "pageSize",
+    ]);
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1010n01/systems", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 查詢系統詳細資料
+iamncController.getSystemDetail = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId", "systemName"]);
+    const validationError = validateRequired(params, [
+      "systemId",
+      "systemName",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1010n01/systems/detail", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 新增系統
+iamncController.createSystem = async (req, res) => {
+  try {
+    return doRequest("post", buildUrl("/iamnc1010n01/systems"), req.body, res);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 更新系統
+iamncController.updateSystem = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1010n01/systems/{systemId}",
+      req.params
+    );
+    return doRequest("put", buildUrl(path), req.body, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 刪除系統
+iamncController.deleteSystem = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1010n01/systems/{systemId}",
+      req.params
+    );
+    return doRequest("delete", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== IAMNC1020N01 Function Management ==================
+// 1. 取得初始化資料 - GET /iamncapi/iamnc1020n01/functions/init-data?userId=
+iamncController.getFunctionInitData = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["userId"]);
+    const validationError = validateRequired(params, ["userId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1020n01/functions/init-data", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 2. 取得功能權利（查詢列表） - POST /iamncapi/iamnc1020n01/functions/search
+iamncController.searchFunctions = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1020n01/functions/search"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 3. 取得功能權利明細 - GET /iamncapi/iamnc1020n01/functions/{systemId}/{functionId}
+iamncController.getFunctionDetail = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "functionId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/{systemId}/{functionId}",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 4. 新增功能權利 - POST /iamncapi/iamnc1020n01/functions
+iamncController.createFunction = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1020n01/functions"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 5. 更新功能權利 - PUT /iamncapi/iamnc1020n01/functions/{systemId}/{functionId}
+iamncController.updateFunction = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "functionId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/{systemId}/{functionId}",
+      req.params
+    );
+    return doRequest("put", buildUrl(path), req.body, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 6. 刪除功能權利 - DELETE /iamncapi/iamnc1020n01/functions/{systemId}/{functionId}
+iamncController.deleteFunction = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "functionId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/{systemId}/{functionId}",
+      req.params
+    );
+    return doRequest("delete", buildUrl(path), req.body, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 7. 刪除前確認 - GET /iamncapi/iamnc1020n01/functions/{systemId}/{functionId}/check-before-delete
+iamncController.checkBeforeDeleteFunction = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "functionId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/{systemId}/{functionId}/check-before-delete",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 8. CSV 檔案匯入 - POST /iamncapi/iamnc1020n01/functions/import-csv
+iamncController.importCsvFunctions = async (req, res) => {
+  try {
+    // 處理 upload.any() 的情況 - 檔案會在 req.files 陣列中
+    const file = req.files && req.files.length > 0 ? req.files[0] : null;
+
+    if (!file) {
+      return res.status(400).json({ success: false, message: "請選擇CSV檔" });
+    }
+
+    // 使用 FormData 來傳遞檔案到後端 API
+    const FormData = (await import("form-data")).default;
+    const formData = new FormData();
+
+    // 附加檔案 - 使用後端期望的欄位名稱 "CsvFile"
+    formData.append("CsvFile", file.buffer, {
+      filename: file.originalname,
+      contentType: file.mimetype,
+    });
+
+    // 附加其他欄位 - 支援大小寫不敏感的欄位名稱
+    const systemId = req.body.SystemId || req.body.systemId;
+    const userId = req.body.UserId || req.body.userId;
+    const branchCode = req.body.BranchCode || req.body.branchCode;
+    const clientIpAddr = req.body.ClientIpAddr || req.body.clientIpAddr;
+
+    // 檢查必填欄位
+    if (!systemId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填欄位 SystemId",
+      });
+    }
+
+    formData.append("SystemId", systemId);
+    if (userId) formData.append("UserId", userId);
+    if (branchCode) formData.append("BranchCode", branchCode);
+    if (clientIpAddr) formData.append("ClientIpAddr", clientIpAddr);
+
+    const url = buildUrl("/iamnc1020n01/functions/import-csv");
+    const response = await axios.post(url, formData, {
+      headers: {
+        ...formData.getHeaders(),
+      },
+      maxContentLength: Infinity,
+      maxBodyLength: Infinity,
+    });
+
+    return res.json(response.data);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 9. 驗證父功能代號是否存在 - GET /iamncapi/iamnc1020n01/functions/check-parent/{systemId}/{parentFunctionId}
+iamncController.checkParentFunction = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "parentFunctionId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/check-parent/{systemId}/{parentFunctionId}",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 10. 取得父功能選擇資料 - GET /iamncapi/iamnc1020n01/functions/parent-functions/{systemId}
+iamncController.getParentFunctions = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/parent-functions/{systemId}",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 11. 取得功能樹狀結構資料 - GET /iamncapi/iamnc1020n01/functions/{systemId}/tree-view
+iamncController.getFunctionTreeView = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const params = extractParams(req.query, ["firstFolderId"]);
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/{systemId}/tree-view",
+      req.params
+    );
+    return doRequest("get", buildUrl(path, params), null, res);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 12. 取得程式路徑清單 - GET /iamncapi/iamnc1020n01/functions/program-paths/{systemId}
+iamncController.getProgramPaths = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/program-paths/{systemId}",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 13. 取得功能對應的角色 - GET /iamncapi/iamnc1020n01/functions/{systemId}/{functionId}/roles
+iamncController.getFunctionRoles = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "functionId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1020n01/functions/{systemId}/{functionId}/roles",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== IAMNC1030N01 Role Management ==================
+// 1. 取得初始化資料 - GET /iamncapi/iamnc1030n01/roles/init-data?loginUserId=
+iamncController.getRoleInitData = async (req, res) => {
+  try {
+    console.log("[DEBUG] getRoleInitData - req.query:", req.query);
+    console.log(
+      "[DEBUG] getRoleInitData - req.headers['x-user-id']:",
+      req.headers["x-user-id"]
+    );
+    console.log(
+      "[DEBUG] getRoleInitData - req.headers['x-branch-code']:",
+      req.headers["x-branch-code"]
+    );
+
+    const params = extractParams(req.query, ["loginUserId"]);
+    console.log(
+      "[DEBUG] getRoleInitData - params after extractParams:",
+      params
+    );
+
+    // 如果 query 中沒有 loginUserId，嘗試從 headers 中獲取
+    if (!params.loginUserId) {
+      const userIdFromHeader = req.headers["x-user-id"];
+      console.log(
+        "[DEBUG] getRoleInitData - userIdFromHeader:",
+        userIdFromHeader
+      );
+      if (userIdFromHeader) {
+        params.loginUserId = userIdFromHeader;
+        console.log(
+          "[DEBUG] getRoleInitData - params after header fallback:",
+          params
+        );
+      }
+    }
+
+    const validationError = validateRequired(params, ["loginUserId"]);
+    if (validationError) {
+      console.log(
+        "[DEBUG] getRoleInitData - validation failed:",
+        validationError
+      );
+      return res.status(400).json(validationError);
+    }
+
+    console.log("[DEBUG] getRoleInitData - final params:", params);
+    const fullUrl = buildUrl("/iamnc1030n01/roles/init-data", params);
+    console.log("[DEBUG] getRoleInitData - calling URL:", fullUrl);
+
+    return doRequest("get", fullUrl, null, res, req);
+  } catch (error) {
+    console.error("[ERROR] getRoleInitData:", error);
+    return handleErr(error, res);
+  }
+};
+
+// 2. 取得角色類別清單 - GET /iamncapi/iamnc1030n01/roles/role-kinds?systemId=
+iamncController.getRoleKinds = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId"]);
+    const validationError = validateRequired(params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1030n01/roles/role-kinds", params),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 2.1. 取得頁面權限配置 - GET /iamncapi/iamnc1030n01/roles/permissions (使用 header 中的 x-user-id 和 x-branch-code)
+iamncController.getRolePermissions = async (req, res) => {
+  try {
+    // 從 headers 中獲取 userId 和 branchCode
+    const userId = req.headers["x-user-id"];
+    const branchCode = req.headers["x-branch-code"];
+
+    console.log("[DEBUG] getRolePermissions - x-user-id:", userId);
+    console.log("[DEBUG] getRolePermissions - x-branch-code:", branchCode);
+
+    // 驗證必填參數
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填 header: x-user-id",
+      });
+    }
+
+    if (!branchCode) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填 header: x-branch-code",
+      });
+    }
+
+    // 不需要在 URL 中傳遞參數，headers 會通過 doRequest 自動轉發
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1030n01/roles/permissions"),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 2.2. 取得角色與使用者對應關係 - GET /iamncapi/iamnc1030n01/roles/users-mapping?systemId=&roleId=
+iamncController.getRoleUsersMapping = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId", "roleId"]);
+    const validationError = validateRequired(params, ["systemId", "roleId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1030n01/roles/users-mapping", params),
+      null,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 3. 查詢角色清單 - POST /iamncapi/iamnc1030n01/roles/role-list
+iamncController.queryRoles = async (req, res) => {
+  try {
+    // 提取參數（支持大小寫不敏感）
+    const params = extractParams(req.body, [
+      "systemId",
+      "roleKind",
+      "roleId",
+      "roleName",
+      "pageIndex",
+      "pageSize",
+    ]);
+
+    // 驗證必填欄位
+    if (!params.systemId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填參數 SystemId",
+      });
+    }
+
+    // 設置默認值並轉換為 PascalCase
+    const requestBody = toPascalCase({
+      systemId: params.systemId,
+      pageIndex: params.pageIndex || 1,
+      pageSize: params.pageSize || 20,
+      ...(params.roleKind && { roleKind: params.roleKind }),
+      ...(params.roleId && { roleId: params.roleId }),
+      ...(params.roleName && { roleName: params.roleName }),
+    });
+
+    console.log("🚀 queryRoles called with body:", requestBody);
+    const url = buildUrl("/iamnc1030n01/roles/role-list");
+    console.log("📡 Requesting URL:", url);
+    return doRequest("post", url, requestBody, res, req);
+  } catch (error) {
+    console.error("❌ queryRoles error:", error.message);
+    return handleErr(error, res);
+  }
+};
+
+// 4. 取得角色明細 - GET /iamncapi/iamnc1030n01/roles/{systemId}/{roleId}
+iamncController.getRoleDetail = async (req, res) => {
+  try {
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "roleId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const path = buildPathWithParams(
+      "/iamnc1030n01/roles/{systemId}/{roleId}",
+      req.params
+    );
+    return doRequest("get", buildUrl(path), null, res, req);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 5. 新增角色 - POST /iamncapi/iamnc1030n01/roles
+iamncController.createRole = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1030n01/roles"),
+      req.body,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 6. 更新角色 - PUT /iamncapi/iamnc1030n01/roles
+iamncController.updateRole = async (req, res) => {
+  try {
+    const { systemId, roleId } = req.params;
+    // 將參數併入 body，並保持其他欄位不變
+    const updatedBody = { ...req.body, systemId, roleId };
+    return doRequest(
+      "put",
+      buildUrl("/iamnc1030n01/roles"),
+      updatedBody,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 7. 刪除角色 - DELETE /iamncapi/iamnc1030n01/roles/{systemId}/{roleId}
+iamncController.deleteRole = async (req, res) => {
+  try {
+    const { systemId, roleId } = req.params;
+    const validationError = validatePathParams(req.params, [
+      "systemId",
+      "roleId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "delete",
+      buildPathUrl("/iamnc1030n01/roles/{systemId}/{roleId}", {
+        systemId,
+        roleId,
+      }),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 8. 批次匯入角色 - POST /iamncapi/iamnc1030n01/roles/import
+iamncController.importRoles = async (req, res) => {
+  try {
+    // 處理 upload.any() 的情況 - 檔案會在 req.files 陣列中
+    const file = req.files && req.files.length > 0 ? req.files[0] : null;
+
+    if (!file) {
+      return res.status(400).json({ success: false, message: "請選擇CSV檔" });
+    }
+
+    // 使用 FormData 來傳遞檔案到後端 API
+    const FormData = (await import("form-data")).default;
+    const formData = new FormData();
+
+    // 附加檔案 - 使用後端期望的欄位名稱 "CsvFile"
+    formData.append("CsvFile", file.buffer, {
+      filename: file.originalname,
+      contentType: file.mimetype,
+    });
+
+    // 附加其他欄位 - 支援大小寫不敏感的欄位名稱
+    const systemId = req.body.systemId || req.body.systemId;
+    const loginUserId = req.body.loginUserId || req.body.LoginUserId;
+    const branchCode = req.body.BranchCode || req.body.branchCode;
+    const clientIpAddr = req.body.ClientIpAddr || req.body.clientIpAddr;
+
+    // 檢查必填欄位
+    if (!systemId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填欄位 systemId",
+      });
+    }
+
+    formData.append("systemId", systemId);
+    if (loginUserId) formData.append("LoginUserId", loginUserId);
+    if (branchCode) formData.append("BranchCode", branchCode);
+    if (clientIpAddr) formData.append("ClientIpAddr", clientIpAddr);
+
+    const url = buildUrl("/iamnc1030n01/roles/import");
+    const response = await axios.post(url, formData, {
+      headers: {
+        ...formData.getHeaders(),
+      },
+      maxContentLength: Infinity,
+      maxBodyLength: Infinity,
+    });
+
+    return res.json(response.data);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 9. 取得角色擁有人初始化資料 - GET /iamncapi/iamnc1030n01/owner/init?systemId=&roleId=
+iamncController.getRoleOwnerInit = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId", "roleId"]);
+    const validationError = validateRequired(params, ["systemId", "roleId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1030n01/owner/init", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 10. 更新角色擁有人 - PUT /iamncapi/iamnc1030n01/owner
+iamncController.updateRoleOwner = async (req, res) => {
+  try {
+    return doRequest(
+      "put",
+      buildUrl("/iamnc1030n01/owner"),
+      req.body,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 11. 批次匯入角色擁有人 - POST /iamncapi/iamnc1030n01/owner/import
+iamncController.importRoleOwners = async (req, res) => {
+  try {
+    // 處理 upload.any() 的情況 - 檔案會在 req.files 陣列中
+    const file = req.files && req.files.length > 0 ? req.files[0] : null;
+
+    if (!file) {
+      return res.status(400).json({ success: false, message: "請選擇CSV檔" });
+    }
+
+    // 使用 FormData 來傳遞檔案到後端 API
+    const FormData = (await import("form-data")).default;
+    const formData = new FormData();
+
+    // 附加檔案 - 使用後端期望的欄位名稱 "CsvFile"
+    formData.append("CsvFile", file.buffer, {
+      filename: file.originalname,
+      contentType: file.mimetype,
+    });
+
+    // 附加其他欄位 - 支援大小寫不敏感的欄位名稱
+    const systemId = req.body.systemId || req.body.systemId;
+    const loginUserId = req.body.loginUserId || req.body.LoginUserId;
+    const branchCode = req.body.BranchCode || req.body.branchCode;
+    const clientIpAddr = req.body.ClientIpAddr || req.body.clientIpAddr;
+
+    // 檢查必填欄位
+    if (!systemId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填欄位 systemId",
+      });
+    }
+
+    formData.append("systemId", systemId);
+    if (loginUserId) formData.append("LoginUserId", loginUserId);
+    if (branchCode) formData.append("BranchCode", branchCode);
+    if (clientIpAddr) formData.append("ClientIpAddr", clientIpAddr);
+
+    const url = buildUrl("/iamnc1030n01/owner/import");
+    const response = await axios.post(url, formData, {
+      headers: {
+        ...formData.getHeaders(),
+      },
+      maxContentLength: Infinity,
+      maxBodyLength: Infinity,
+    });
+
+    return res.json(response.data);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ================== IAMNC1031N01 Role Function Management ==================
+// 1. IAMNC1031S01 初始化 - GET /iamncapi/iamnc1031n01/rolefunction/InitData
+iamncController.getRoleFunctionInitData = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["loginUserId", "systemId"]);
+    const validationError = validateRequired(params, [
+      "loginUserId",
+      "systemId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1031n01/rolefunction/InitData", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 3. 取得可選程式功能清單 - POST /iamncapi/iamnc1031n01/rolefunction/availablefunctions
+iamncController.getAvailableFunctions = async (req, res) => {
+  try {
+    const params = extractParams(req.body, [
+      "systemId",
+      "firstFolderId",
+      "roleId",
+      "selectedFunctions",
+      "branchCode",
+      "loginUserId",
+    ]);
+    const validationError = validateRequired(params, [
+      "systemId",
+      "firstFolderId",
+      "branchCode",
+      "loginUserId",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const body = toPascalCase(params);
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1031n01/rolefunction/availablefunctions"),
+      body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 4. 取得已選程式功能清單 - GET /iamncapi/iamnc1031n01/rolefunction/selectedfunctions
+iamncController.getSelectedFunctions = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId", "roleId"]);
+    const validationError = validateRequired(params, ["systemId", "roleId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1031n01/rolefunction/selectedfunctions", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 5. 更新角色程式功能對照 - POST /iamncapi/iamnc1031n01/rolefunction/update
+iamncController.updateRoleFunction = async (req, res) => {
+  try {
+    const params = extractParams(req.body, [
+      "systemId",
+      "roleId",
+      "selectedFunctions",
+      "loginUserId",
+      "branchCode",
+      "clientIpAddr",
+    ]);
+    const validationError = validateRequired(params, [
+      "systemId",
+      "roleId",
+      "selectedFunctions",
+      "loginUserId",
+      "branchCode",
+    ]);
+    if (validationError) return res.status(400).json(validationError);
+
+    const body = toPascalCase(params);
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1031n01/rolefunction/update"),
+      body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 7. 批次匯入角色功能對照 - 取得匯入初始資料 - GET /iamncapi/iamnc1031n01/rolefunction/import/initdata
+iamncController.getImportInitData = async (req, res) => {
+  try {
+    const params = extractParams(req.query, ["systemId"]);
+    const validationError = validateRequired(params, ["systemId"]);
+    if (validationError) return res.status(400).json(validationError);
+
+    return doRequest(
+      "get",
+      buildUrl("/iamnc1031n01/rolefunction/import/initdata", params),
+      null,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 8. 批次匯入角色功能對照 - POST /iamncapi/iamnc1031n01/rolefunction/import
+iamncController.importRoleFunction = async (req, res) => {
+  try {
+    // 處理 upload.any() 的情況 - 檔案會在 req.files 陣列中
+    const file = req.files && req.files.length > 0 ? req.files[0] : null;
+
+    if (!file) {
+      return res.status(400).json({ success: false, message: "請選擇CSV檔" });
+    }
+
+    // 使用 FormData 來傳遞檔案到後端 API
+    const FormData = (await import("form-data")).default;
+    const formData = new FormData();
+
+    // 附加檔案 - 使用後端期望的欄位名稱 "CsvFile"
+    formData.append("CsvFile", file.buffer, {
+      filename: file.originalname,
+      contentType: file.mimetype,
+    });
+
+    // 附加其他欄位 - 支援大小寫不敏感的欄位名稱
+    const systemId = req.body.SystemId || req.body.systemId;
+    const userId = req.body.UserId || req.body.userId;
+    const branchCode = req.body.BranchCode || req.body.branchCode;
+    const clientIpAddr = req.body.ClientIpAddr || req.body.clientIpAddr;
+
+    // 檢查必填欄位
+    if (!systemId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填欄位 SystemId",
+      });
+    }
+
+    formData.append("SystemId", systemId);
+    if (userId) formData.append("UserId", userId);
+    if (branchCode) formData.append("BranchCode", branchCode);
+    if (clientIpAddr) formData.append("ClientIpAddr", clientIpAddr);
+
+    const url = buildUrl("/iamnc1031n01/rolefunction/import");
+    const response = await axios.post(url, formData, {
+      headers: {
+        ...formData.getHeaders(),
+      },
+      maxContentLength: Infinity,
+      maxBodyLength: Infinity,
+    });
+
+    return res.json(response.data);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 10. 驗證功能互斥性 - POST /iamncapi/iamnc1031n01/rolefunction/functions/validateexclusive
+iamncController.validateFunctionExclusive = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1031n01/rolefunction/functions/validateexclusive"),
+      req.body,
+      res
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// ===== Backward compatibility aliases (暫時保留舊名稱，之後可移除) =====
+// iamncController.IAMCommon_getCodeDesc = iamncController.getCodeDesc; // 方法不存在，已註解
+// iamncController.IAMCommon_getCodeInfo = iamncController.getCodeInfo; // 方法不存在，已註解
+iamncController.IAMCommon_getApplReasonPhrases =
+  iamncController.getApplReasonPhrases;
+iamncController.IAMCommon_getUsersOfSameUnitByUnit =
+  iamncController.getUsersOfSameUnitByUnit;
+
+// iamncController.IAMNC2020_roleKindList = iamncController.roleKindList; // 方法不存在，已註解
+iamncController.IAMNC2020_authorizedRoles = iamncController.authorizedRoles;
+iamncController.IAMNC2020_userOuList = iamncController.userOuList;
+iamncController.IAMNC2020_checkUserInfo = iamncController.checkUserInfo;
+iamncController.IAMNC2020_checkManagerExists =
+  iamncController.checkManagerExists;
+iamncController.IAMNC2020_submitRolePermission =
+  iamncController.submitRolePermission;
+iamncController.IAMNC2020_reviewFlow = iamncController.reviewFlow;
+iamncController.IAMNC2020_roleFunSearch = iamncController.roleFunSearch;
+iamncController.IAMNC2020_funSearch = iamncController.funSearch;
+iamncController.IAMNC2020_applicationRecordsSearch =
+  iamncController.applicationRecordsSearch2020;
+iamncController.IAMNC2020_applicationDetail = iamncController.applicationDetail;
+iamncController.IAMNC2020_applicationDetailByKey =
+  iamncController.applicationDetailByKey;
+iamncController.IAMNC2020_deleteApplication = iamncController.deleteApplication;
+
+iamncController.IAMNC3000_pendingReviewList = iamncController.pendingReviewList;
+iamncController.IAMNC3000_branchCode = iamncController.branchCode;
+iamncController.IAMNC3000_formType = iamncController.formType;
+iamncController.IAMNC3000_exmLevel = iamncController.exmLevel;
+
+iamncController.IAMNC3020_permissionReviewDetail =
+  iamncController.permissionReviewDetail;
+iamncController.IAMNC3020_submit = iamncController.submit;
+
+export default iamncController;

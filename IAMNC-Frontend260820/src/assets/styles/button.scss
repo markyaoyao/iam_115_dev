@@ -1,0 +1,266 @@
+$base_color:#16858d;
+$base_color_light:#3f989f;
+$base_black:#333;
+$base_white:#FFF;
+$base_red:#ff0000;
+$base_send:#0099ff;
+
+$base_search:#8080ff;
+$base_search_light:#adadf7;
+
+@mixin button($color,$color_light) {
+    border-radius: 6px;
+    width: 142px;
+    margin: auto 6px;
+    height: 42px;
+    background-color: $base_white;
+    border-width: 2px;
+    color:$color;
+    border-color: $color;
+    &:hover, &:focus, &.active {
+        background-color: $color;
+        color: $base_white;
+        font-weight: bolder;
+        &:focus-visible,&.focus-visible{
+            background-color:$color;
+            border:1px solid $color;
+                box-shadow: 0 0 0 0.25rem $color_light;
+                color: $base_white;
+                i{
+                    color: $base_white;
+                }
+        }
+    }
+    &:disabled{
+        color: #8C8E90;
+        background-color: #E2E4E5;
+        border: 1px solid #8C8E90;
+    }
+    &:focus-visible{
+        background-color: $color;
+        border: 1px solid $color_light;
+        box-shadow: 0 0 0 0.25rem $color_light;
+        color: $base_white;
+    }
+           
+}
+
+.btn{
+    white-space:nowrap;   
+}
+
+.login_b_form,.login_b_tb_form{
+.btn-login,.btn-cancel{   
+    box-shadow: 5px 5px 15px 3px #93bbc1c9;
+    font-size: 1.2rem;
+    height: 60px;
+    line-height: 45px;
+    letter-spacing: 2px;
+    color:$base_white;
+    width: 50%;
+    &:hover,&:focus{    
+        border:2px solid rgb(231, 232, 232);
+        box-shadow: 5px 5px 15px 3px #688388c9;
+        color:$base_white;
+    }
+}
+.btn-login{
+    background: linear-gradient(90deg, rgba(42, 123, 155, 1) 0%, rgba(1, 141, 118, 1) 100%);
+    border:2px solid $base_white;
+    &:hover,&:focus{
+        background: linear-gradient(90deg, rgb(36, 101, 127) 0%, rgb(3, 110, 93) 100%);
+    }
+}
+.btn-cancel{   
+    box-shadow: 5px 5px 15px 3px #93bbc1c9;
+    font-size: 1.2rem;
+    height: 60px;
+    line-height: 45px;
+    letter-spacing: 2px;
+    color:$base_white;
+    &:hover,&:focus{
+        
+        border:2px solid rgb(231, 232, 232);
+        box-shadow: 5px 5px 15px 3px #688388c9;
+        color:$base_white;
+    }
+}
+.btn-cancel{
+    background: linear-gradient(90deg, rgb(137, 137, 138) 0%, rgb(90, 91, 91) 100%);
+    border:2px solid $base_white;
+    &:hover,&:focus{
+        background: linear-gradient(90deg, rgb(164, 164, 165) 0%, rgb(108, 109, 109) 100%);
+    }
+}
+.btn-secondary,
+.btn-success,
+.btn-login,
+.btn-cancel{
+    border-radius: 30px;
+}
+.btn-secondary,
+.btn-success{   
+    background-color: $base_white;
+    box-shadow: 2px 2px 2px 1px #1987546b;
+    color:#333;
+    width: 250px;   
+}
+.btn_white{
+    background-color: $base_white;
+    color:$base_color;
+    border:1px solid $base_color;
+    &:hover,&:focus{
+        background-color:$base_color;
+        color:$base_white;
+    }
+    &.btn.show {
+         background-color:$base_color;
+           color:$base_white;
+    }
+}
+.btn-outline-secondary{
+    white-space:nowrap;
+}
+
+
+.btn.btn-signout {
+    border: 1px solid $base_red;
+    background-color: $base_white;
+    border-radius: 6px;
+    color: $base_red;
+    font-size: 1rem;
+    height: 32px;
+    letter-spacing: 2px;
+    margin: auto;
+    padding-bottom: 15px;
+    width: 88px;
+    line-height: 15px;
+    &:hover,&:focus,&.active{
+        background-color: $base_red;
+        color: $base_white;
+    }
+    &:disabled{
+        background-color:#ddd;
+        border-color:#a1a3a3;
+        color:$base_red;
+    }
+    &:focus-visible,&.focus-visible{
+        background-color:$base_red;
+        border:1px solid #dc354569;
+        box-shadow: 0 0 0 0.25rem #dc354569;
+        color: $base_white;
+        i{
+            color: $base_white;
+        }
+    }
+}
+}
+.btn_confirm{
+    padding: 0.35rem 0.15rem;
+    border:1px solid $base_color;
+    &:hover{
+        background-color: $base_color;
+        color:$base_white;
+    }
+}
+.btn-outline-success,.btn-outline-danger{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 0.35rem 0.15rem;
+   
+    i {
+        margin-right: 3px;
+    }
+
+}
+
+.btn-group{
+    display: flex;
+    justify-content: center;
+    .btn{
+        width: 125px;
+    }
+    .btn-success{
+        margin-left: 20px;
+    }
+}
+.case_btn_group,.btn_group{
+    display: flex;
+    justify-content: center;
+    margin: auto;
+}
+%btnStyle {
+    border-radius: 30px;
+    width: 142px;
+    margin: auto 6px;
+    height: 42px;
+    background-color: $base_white;
+    border-width: 2px;
+  }
+    .btn{
+        i{
+            margin-right: 3px;
+        }
+
+        &.btn-outline-success{
+            @include button($base_color,$base_color_light);
+        }
+    }
+
+.d-flex{
+.btn-signout{
+    margin: auto 6px;
+}
+}
+.per_page_btn{
+    color:$base_color;
+    border-color: $base_color;
+}
+.appendix_group_content .btn{
+    &.btn-outline-success,
+    &.btn-outline-danger{
+        border-radius: 8px;
+    }
+}
+.btn:disabled{
+    background-color: #ddd;
+}
+.btn-outline-danger {
+    padding: 0.15rem 0.15rem;
+        --bs-btn-color: #ff0000;
+    --bs-btn-border-color: #ff0000;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #ff0000;
+    --bs-btn-hover-border-color: #ff0000;
+    --bs-btn-focus-shadow-rgb: 220, 53, 69;
+    --bs-btn-active-color: #c10909;
+    --bs-btn-active-bg: #c10909;
+    --bs-btn-active-border-color: #ff0000;
+    --bs-btn-disabled-color: #ddd;
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: #ff0000;
+}
+@media screen  and (width<=1365px){
+    .btn.btn-outline-success {
+        width: 112px;
+    }   
+}
+@media screen  and (width<=1090px){
+    .btn.btn-outline-success {
+        width: 90px;
+    }   
+}
+@media screen  and (width<=1060px){
+    .case_btn_group{
+        .btn{
+            width: 110px;
+            font-size: 14px;
+        }
+    }
+ }
+@media screen  and (width<=799px){
+    .btn-secondary, .btn-success {
+        width: 200px;
+    }
+}

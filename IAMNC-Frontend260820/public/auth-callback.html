@@ -1,0 +1,164 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Keycloak Auth Callback</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans TC', Arial,
+          'PingFang TC', 'Microsoft JhengHei', sans-serif;
+        padding: 16px;
+      }
+      code {
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>處理登入中…</h3>
+    <div id="msg"></div>
+    <script>
+      (function () {
+        const msg = document.getElementById('msg');
+        function setMsg(t) {
+          msg.textContent = t;
+        }
+
+        /**
+         * 根據環境動態決定 Keycloak Token 端點
+         * 使用 IAN realm (Identity and Access Number - 雙因子認證)
+         */
+        const checkEnv = () => {
+          switch (location.host) {
+            case 'localhost:5174': // 本機開發
+              return 'https://med3keycloakdev.intra.nhi.gov.tw/realms/IAN/protocol/openid-connect/token';
+            case 'med3appdev.intra.nhi.gov.tw':
+              return 'https://med3keycloakdev.intra.nhi.gov.tw/realms/IAN/protocol/openid-connect/token';
+            case 'med3appsit.intra.nhi.gov.tw':
+              return 'https://med3keycloaksit.intra.nhi.gov.tw/realms/IAN/protocol/openid-connect/token';
+            case 'med3appuat.intra.nhi.gov.tw':
+              return 'https://med3keycloakuat.intra.nhi.gov.tw/realms/IAN/protocol/openid-connect/token';
+            default:
+              return 'https://med3keycloakt.intra.nhi.gov.tw/realms/IAN/protocol/openid-connect/token';
+          }
+        };
+
+        const TOKEN_ENDPOINT = checkEnv();
+        const CLIENT_ID = 'pwotp-client';
+        const url = new URL(window.location.href);
+        const code = url.searchParams.get('code');
+        const state = url.searchParams.get('state');
+        const error = url.searchParams.get('error');
+        const error_description = url.searchParams.get('error_description');
+
+        if (error) {
+          setMsg('授權錯誤：' + error + (error_description ? ' - ' + error_description : ''));
+          try {
+            window.opener &&
+              window.opener.postMessage(
+                { type: 'kc-auth-error', error: error_description || error },
+                window.location.origin
+              );
+          } catch (e) {}
+          return;
+        }
+
+        if (!code || !state) {
+          setMsg('缺少必要參數 code/state。');
+          try {
+            window.opener &&
+              window.opener.postMessage(
+                { type: 'kc-auth-error', error: 'missing code/state' },
+                window.location.origin
+              );
+          } catch (e) {}
+          return;
+        }
+
+        const verifierKey = 'pkce_verifier_' + state;
+        const code_verifier = localStorage.getItem(verifierKey);
+        if (!code_verifier) {
+          setMsg('無法取得 code_verifier。請重試。');
+          try {
+            window.opener &&
+              window.opener.postMessage(
+                { type: 'kc-auth-error', error: 'missing code_verifier' },
+                window.location.origin
+              );
+          } catch (e) {}
+          return;
+        }
+
+        // 根據環境決定 redirect_uri 路徑前綴
+        const isLocalhost =
+          window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const pathPrefix = isLocalhost ? '' : '/iamnc0000';
+        const redirectUri = window.location.origin + pathPrefix + '/auth-callback.html';
+
+        const body = new URLSearchParams();
+        body.set('grant_type', 'authorization_code');
+        body.set('client_id', CLIENT_ID);
+        body.set('code', code);
+        body.set('redirect_uri', redirectUri);
+        body.set('code_verifier', code_verifier);
+
+        setMsg('正在兌換 token…');
+
+        // 除錯資訊
+        console.log('[Auth Callback Debug]', {
+          TOKEN_ENDPOINT,
+          redirectUri,
+          code: code.substring(0, 20) + '...',
+          state,
+          code_verifier: code_verifier ? code_verifier.substring(0, 20) + '...' : 'missing'
+        });
+
+        fetch(TOKEN_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body
+        })
+          .then(async (res) => {
+            console.log('[Auth Callback] Response status:', res.status);
+            if (!res.ok) {
+              const text = await res.text();
+              console.error('[Auth Callback] Error response:', text);
+              throw new Error('token 兌換失敗: ' + res.status + ' ' + text);
+            }
+            return res.json();
+          })
+          .then((json) => {
+            console.log('[Auth Callback] Token 兌換成功');
+            try {
+              localStorage.removeItem(verifierKey);
+            } catch (e) {}
+            setMsg('成功，關閉此視窗…');
+            try {
+              window.opener &&
+                window.opener.postMessage(
+                  { type: 'kc-auth-success', payload: json },
+                  window.location.origin
+                );
+            } catch (e) {}
+            setTimeout(() => {
+              window.close();
+            }, 250);
+          })
+          .catch((e) => {
+            console.error('[Auth Callback] Fetch error:', e);
+            const errorMsg = '失敗：' + (e.message || e);
+            setMsg(errorMsg + ' (請檢查網路連線或 VPN)');
+            try {
+              window.opener &&
+                window.opener.postMessage(
+                  { type: 'kc-auth-error', error: e.message || String(e) },
+                  window.location.origin
+                );
+            } catch (_) {}
+          });
+      })();
+    </script>
+  </body>
+</html>
