@@ -96,3 +96,34 @@ SELECT OU_NAME, LENGTHB(OU_NAME), LENGTH(OU_NAME) FROM NHI_ADMIN.IAMCO_UNIT;
 `IAMNO_RLE_USER_ROLE` 看起來是 `IAMNO_REL_USER_ROLE` 的拼字錯誤
 （[IAMNC3001N01Repository.cs:61](../../IAMNC-Backend260820/Med3Core.IAMNC/Repository/IAMNC3001N01Repository.cs#L61)，
 同段還有 `SELECT X`）。這裡照原樣建表，讓問題在執行時顯現而不是被掩蓋。
+
+## IAMNC1031 按鈕功能權限（07_seed_1031_button.sql）
+
+1031 用的是 **IAMNO_*** 家族，與 1020/1030 匯入寫入的 **IAMCO_*** 是兩套不同的表：
+
+| 需要的資料 | 表 | 誰會寫 |
+|---|---|---|
+| 角色下拉 | `IAMNO_ROLE` | **全專案沒有任何程式會寫**（1030 匯入寫的是 IAMCO_ROLE） |
+| 功能清單 | `IAMNO_FUNCTION` | 1020 匯入會寫（與 IAMCO_FUN 雙寫） |
+| 按鈕定義 | `IAMNO_FUNCTION.CODE_CNAME` / `CODE_ENAME` | **1020 匯入的 INSERT 欄位清單沒有這兩欄** |
+| 角色↔功能 | `IAMNO_REL_ROLE_FUN` | 1031 的 `updateByPermissions` |
+| 角色↔按鈕 | `IAMNO_REL_FUN_BTN` | 1031 的 `updateByPermissions` |
+
+結論：**匯入路徑無法產生 1031 開發所需的資料**，署內那兩樣是既有資料。
+外部環境只能直接補，這支種子檔就是在補這個缺口。
+
+**按鈕定義是分隔字串，不是關聯表**（依據 `IAMNC1031N01Service.cs` 步驟6）：
+`CODE_CNAME` 存代號 `Query|Add|Edit`、`CODE_ENAME` 存名稱 `查詢|新增|修改`，
+分隔符 `|` 優先否則 `,`，兩邊數量不一致整筆會被略過並記 Warn。
+授權狀態則存在 `IAMNO_REL_FUN_BTN`，Service 以 `FunId|BtnId` 比對決定 `IsChecked`。
+
+兩支畫面取按鈕定義的來源不同，種子資料兩邊都給且保持一致：
+- S03 查詢：`IAMNO_FUNCTION.CODE_CNAME/CODE_ENAME`
+- S01 設定：`LEFT JOIN ICMCO_CODE ON SUB_SYS='IPM' AND DATA_TYPE='990' AND FUN_ID=CODE`
+
+⚠ **兩個 Oracle NULL 陷阱**：SQL 有 `TARGET_USER_MARK <> 'H'` 與 `BUS_CODE = :busCode`，
+欄位為 NULL 時條件結果是 NULL，該列會被靜默濾掉、畫面顯示查無資料。
+種子資料一律給 `BUS_CODE='IAM'`、`TARGET_USER_MARK='B'`。
+
+按鈕代號沿用專案自己的慣例（`1020_程式對應按鈕匯入.csv` 範例列為 `IAM,IAMNC0101S01,Add,新增,1`），
+即 PascalCase 英文動詞配中文名稱。實際署內代號要以正式資料為準。
