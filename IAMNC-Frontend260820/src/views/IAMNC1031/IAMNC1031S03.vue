@@ -28,14 +28,6 @@
                   name="roleType"
                   @change="onRadioRoleTypeChange"
                 />
-                <label class="pair-label" for="inputRoleKindId"> 角色種類 </label>
-                <BaseSelect
-                  v-model="formData.roleKindId"
-                  :disabled="formData.roleType == '1'"
-                  :options="roleKindOptions"
-                  @blur="validateField('roleKindId')"
-                  @change="handleRoleKindChange"
-                />
               </div>
             </div>
           </BaseCol>
@@ -44,9 +36,9 @@
               <div class="form-pair">
                 <label class="pair-label is-required" for="inputRoleId"> 角色 </label>
                 <BaseSelect
-                  v-model="formData.roleId"
+                  v-model="formData.roleKey"
                   :options="rolesOptions"
-                  @change="handleRoleMapping"
+                  @change="handleRoleSelect"
                 />
               </div>
             </div>
@@ -231,7 +223,9 @@ const defaultFormData = {
   systemId: 'MED3', // 預設為 'MED3'
   roleKindId: '全部類別', // 預設為「全部類別」
   roleId: '',
-  roleType: '2'
+  roleType: '2',
+  roleKey: '', // 角色下拉的複合鍵 ROLE_TYPE|OU_ID|ROLE_ID
+  ouId: '' // 組織單位，與 roleType 共同構成角色鍵
 };
 
 const roleTypeOptions = [
@@ -262,10 +256,14 @@ const createApiParams = (data, type = 'init') => {
         systemId: data.systemId || ''
       };
     case 'getSelected':
+      // 角色的識別鍵是 IAMCO_ROLE 的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID，
+      // 四欄都要帶，否則會跨到其他組室的同名角色
       return {
         SystemId: data.systemId || '',
         BusCode: '', // 不使用業務代碼篩選
         RoleId: data.roleId || '',
+        RoleType: data.roleType || '',
+        OuId: data.ouId || '',
         PageIndex: pageIndex.value,
         PageSize: pageSize.value
       };
@@ -371,47 +369,55 @@ const filterRolesByKind = (roleKindId, allRoles) => {
 };
 
 // 事件處理
+// 角色的複合鍵（ROLE_TYPE|OU_ID|ROLE_ID），供下拉的 value 使用。
+// 自訂角色同一個 ROLE_ID 會存在於多個組室，只用 roleId 當 value 會撞值。
+const makeRoleKey = (r) => `${r.roleType}|${r.ouId}|${r.roleId}`;
+
+// 依「角色類別」(ROLE_TYPE) 決定角色下拉內容
+const applyRoleTypeToRoleOptions = () => {
+  const matched = allRoleList.value.filter((r) => r.roleType === formData.roleType);
+
+  rolesOptions.value = [
+    { value: '', label: '' },
+    ...matched.map((r) => ({
+      value: makeRoleKey(r),
+      label: formData.roleType === '2' ? `${r.roleId} - ${r.roleName} (${r.ouId})` : r.label
+    }))
+  ];
+
+  if (matched.length === 0) {
+    alertStore.show(
+      formData.roleType === '1' ? '查無系統預設角色' : '該系統無自訂角色，請建立角色後再使用',
+      'warning',
+      { blockInteraction: false }
+    );
+  }
+};
+
+// 由下拉選取角色：把複合鍵拆回三個欄位後再查詢
+const handleRoleSelect = async () => {
+  const [roleType, ouId, roleId] = (formData.roleKey || '').split('|');
+  formData.roleType = roleType || formData.roleType;
+  formData.ouId = ouId || '';
+  formData.roleId = roleId || '';
+  await handleRoleMapping();
+};
+
 const onRadioRoleTypeChange = () =>
   executeWithLoading('cmdRoleType', async () => {
-    // 清空功能清單和選項
+    // 換了角色類別，原本選的角色與查詢結果都不再有效
     selectedFunctions.value = [];
-    roleKindOptions.value = [];
     rolesOptions.value = [];
-    formData.roleKindId = '全部類別';
     formData.roleId = '';
+    formData.roleKey = '';
+    formData.ouId = '';
 
-    // ✅ 清空顯示的功能清單
     displayedRecords.value = [];
     totalCount.value = 0;
     pageIndex.value = 1;
     queryStatus.value = 'Init';
 
-    if (formData.roleType === '1') {
-      // 系統預設角色
-      rolesOptions.value = systemStore.defaultRoles;
-      if (systemStore.defaultRoles.length === 0) {
-        alertStore.show('查無系統預設角色', 'warning', {
-          blockInteraction: false
-        });
-      }
-    } else if (formData.roleType === '2') {
-      // 自訂角色
-      if (systemStore.hasRoleKindOptions()) {
-        roleKindOptions.value = systemStore.roleKindOptions;
-        rolesOptions.value = systemStore.allRoles;
-
-        // 檢查自訂角色是否為空
-        if (!systemStore.allRoles || systemStore.allRoles.length === 0) {
-          alertStore.show('該系統無自訂角色，請建立角色後再使用', 'warning', {
-            blockInteraction: false
-          });
-        }
-      } else {
-        alertStore.show('該系統無自訂角色，請建立角色後再使用', 'warning', {
-          blockInteraction: false
-        });
-      }
-    }
+    applyRoleTypeToRoleOptions();
   });
 
 // ========== 初始化與資料載入 ==========
@@ -474,35 +480,22 @@ const initializeData = async () => {
           systemStore.setSystemOptions(systemOptions.value);
         }
 
-        // 處理角色類別清單
-        roleKindOptions.value = handleRoleKindListData(data.roleKindList);
-        if (data.roleKindList && Array.isArray(data.roleKindList)) {
-          systemStore.setRoleKindOptions(data.roleKindList);
-        }
+        // 角色清單取自 permissionRoleList（後端讀 IAMCO_ROLE，與 IAMNC1030S01 同一張表）。
+        // 每筆都含完整的四段鍵 apId / roleType / ouId / roleId。
+        // 舊的 roleList / defaultRoleList / roleKindList 讀的是 IAMNO_ROLE，
+        // 該表在此資料模型下已不使用，故不再取用。
+        allRoleList.value = (data.permissionRoleList ?? []).map((r) => ({
+          ...r,
+          value: r.roleId,
+          label: `${r.roleId} - ${r.roleName}`
+        }));
 
-        // 處理角色清單 - 使用獨立函數，儲存完整資料並生成選項
-        const roleResult = handleRoleListData(data.roleList);
-        allRoleList.value = roleResult.fullDataList; // 儲存完整資料供本地篩選
-        rolesOptions.value = roleResult.selectOptions; // 綁定到下拉選單
+        systemStore.setAllRoles(
+          allRoleList.value.map((r) => ({ code: r.roleId, name: r.roleName }))
+        );
 
-        if (roleResult.fullDataList.length > 0) {
-          // 將全角色清單存入 systemStore
-          systemStore.setAllRoles(roleResult.selectOptions);
-        } else {
-          // 如果自訂角色為空，顯示警告
-          alertStore.show('該系統查無自訂角色', 'warning', {
-            blockInteraction: false
-          });
-        }
-
-        // 預設角色
-        if (data.defaultRoleList && Array.isArray(data.defaultRoleList)) {
-          const defaultRoleList = data.defaultRoleList.map((item) => ({
-            value: item.value,
-            label: `${item.value} - ${item.label}`
-          }));
-          systemStore.setDefaultRoles(defaultRoleList);
-        }
+        // 依目前的角色類別（ROLE_TYPE）決定角色下拉內容
+        applyRoleTypeToRoleOptions();
 
         queryStatus.value = 'Init';
 
@@ -531,10 +524,14 @@ const stateCache = ref(new Map());
 
 // ========== 查詢角色已授權功能的按鈕權限狀態（含勾選狀態） ==========
 const queryRoleAuthorizedFunctions = async () => {
+  // 角色的識別鍵是 IAMCO_ROLE 的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID，
+  // 四欄都要帶，否則會跨到其他組室的同名角色
   const payload = {
     SystemId: formData.systemId,
     BusCode: '', // 不使用業務代碼篩選
     RoleId: formData.roleId,
+    RoleType: formData.roleType,
+    OuId: formData.ouId,
     PageIndex: pageIndex.value,
     PageSize: pageSize.value
   };
