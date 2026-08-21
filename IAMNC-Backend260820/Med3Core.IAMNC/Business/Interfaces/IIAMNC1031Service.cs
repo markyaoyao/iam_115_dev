@@ -30,6 +30,10 @@ namespace Med3Core.IAMNC.Business.Interfaces
         /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
         Task<ApiResponseVM<object>> GetDataSubSystems();
 
+        /// <summary>匯入角色權限（按鈕功能／資料權限兩種格式，全有全無）</summary>
+        Task<ApiResponseVM<RolePermissionImportResultDto>> ImportRolePermissions(
+            ImportRoleFunctionQuery query, string loginUserId);
+
         Task<ApiResponseVM<object>> UpdateFunctionDataPermissions(DataPermissionQuery query, string loginUserId);
 
         Task<ApiResponseVM<object>> QueryRoleAuthorizedFunctionsWithButtonState(GetFunctionsQuery query, string loginBranchCode);

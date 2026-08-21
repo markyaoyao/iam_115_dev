@@ -69,6 +69,29 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
         Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems();
 
+        #region IAMNC1031 匯入（IAMCO_* 資料模型）
+
+        Task<IEnumerable<(string RoleType, string OuId, string RoleId)>> GetRolesForImport(string apId, string roleType);
+
+        Task<IEnumerable<(string FunId, string MgrData, string DataSource)>> GetFunctionsForImport(string apId);
+
+        Task<IEnumerable<(string FunId, string BtnId)>> GetFunctionButtonsForImport(string apId);
+
+        Task<IEnumerable<(string RoleType, string OuId, string RoleId, string FunId)>> GetRoleFunctionsForImport(string apId);
+
+        Task<IEnumerable<(string RoleType, string OuId, string RoleId, string FunId, string SubSys, string DataType)>>
+            GetRoleFunctionDataForImport(string apId);
+
+        /// <summary>解析功能的資料來源，回傳可選的 SUB_SYS|DATA_TYPE 組合；來源無法解析時回 null</summary>
+        Task<HashSet<string>?> GetDataSourcePairsForImport(string dataSource);
+
+        /// <summary>整批寫入，同一交易，任一筆失敗即全部回滾</summary>
+        Task<int> ImportRolePermissions(
+            string apId, string roleType, string importType,
+            List<RolePermissionImportRowDto> rows, string loginUserId);
+
+        #endregion
+
         Task<bool> UpdateFunctionDataPermissions(
             string apId, string roleType, string ouId, string roleId, string funId,
             List<DataPermissionKeyDto> selected, string loginUserId);

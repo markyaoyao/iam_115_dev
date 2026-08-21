@@ -887,6 +887,14 @@ export const iamnc1031 = {
     );
   },
 
+  // 匯入角色權限。formData 需帶 SystemId / FileName / FileContent / ImportType
+  // ImportType: 'BUTTON'=按鈕功能設定、'DATA'=資料權限設定
+  importRolePermissions: async (formData) => {
+    return await serverApi.Post(`${prefix}/IAMNC1031N01/rolefunction/permissions/import`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+  },
+
   // 取得系統別清單。依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述
   // 「系統別=ICMCO_CODE(PXX,986)」，系統別與功能無關，是一份共用代碼
   getDataSubSystems: async () => {

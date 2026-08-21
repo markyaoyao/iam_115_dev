@@ -306,6 +306,30 @@ namespace Med3Core.IAMNC.Controllers.Public
         }
 
         /// <summary>
+        /// 匯入角色權限。ImportType=BUTTON 為按鈕功能設定、DATA 為資料權限設定。
+        /// 全有全無：檔案中任一筆驗證不通過就完全不寫入資料庫。
+        /// </summary>
+        [HttpPost("permissions/import")]
+        public async Task<IActionResult> ImportRolePermissions([FromForm] ImportRoleFunctionQuery query)
+        {
+            using var activity = _activitySource.StartActivity("API-IAMNC1031-ImportRolePermissions");
+            using (NLogHelper.Log_PushCaseScope("IAMNC1031-ImportRolePermissions"))
+            {
+                try
+                {
+                    var loginContext = GetLoginContext();
+                    var result = await _service.ImportRolePermissions(query, loginContext.UserId);
+                    return result.Success ? Ok(result) : BadRequest(result);
+                }
+                catch (Exception ex)
+                {
+                    _nLogger.Error(ex, "ImportRolePermissions 發生例外");
+                    return StatusCode(500, $"{ex}");
+                }
+            }
+        }
+
+        /// <summary>
         /// 取得系統別清單，供資料權限設定的上方選單使用
         /// </summary>
         [HttpPost("dataPermissions/subSystems")]

@@ -11,6 +11,7 @@ using Med3Core.Log.Common.Logging;
 using NLog;
 using System;
 using System.Diagnostics;
+using System.Text;
 
 namespace Med3Core.IAMNC.Business.EF.Service
 {
@@ -1539,6 +1540,395 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 throw;
             }
         }
+        #endregion
+
+        #region IAMNC1031 匯入（IAMCO_* 資料模型）
+
+        /// <summary>CSV 只帶角色代號，角色類別固定為系統預設角色</summary>
+        private const string ImportRoleType = "1";
+
+        /// <summary>比照 1020 的匯入範本體例：第 1 列說明、第 2 列標題、第 3 列範例，第 4 列起才是資料</summary>
+        private const int ImportDataStartLine = 4;
+
+        /// <summary>
+        /// 匯入角色權限。按鈕功能與資料權限是兩種格式，由 ImportType 決定。
+        /// </summary>
+        /// <remarks>
+        /// 全有全無：先把整份檔案驗證完、蒐集所有錯誤；只要有一筆不通過就完全不寫入，
+        /// 資料庫不會有任何新增、修改或刪除。驗證全數通過才進交易一次寫完。
+        /// 寫入語意是只新增不刪除：檔案沒提到的既有設定一律保留。
+        /// </remarks>
+        public async Task<ApiResponseVM<RolePermissionImportResultDto>> ImportRolePermissions(
+            ImportRoleFunctionQuery query, string loginUserId)
+        {
+            using var activity = _activitySource.StartActivity("Service-ImportRolePermissions");
+            try
+            {
+                var importType = string.Equals(query.ImportType, RolePermissionImportType.Data,
+                                     StringComparison.OrdinalIgnoreCase)
+                    ? RolePermissionImportType.Data
+                    : RolePermissionImportType.Button;
+
+                var result = new RolePermissionImportResultDto();
+
+                if (string.IsNullOrWhiteSpace(query.SystemId))
+                {
+                    result.Errors.Add("請選擇應用系統");
+                    return BuildImportValidationFail(result);
+                }
+
+                if (query.FileContent == null || query.FileContent.Length == 0)
+                {
+                    result.Errors.Add("請選擇 CSV 檔");
+                    return BuildImportValidationFail(result);
+                }
+
+                if (!query.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Errors.Add("匯入檔案副檔名不是 csv，更正後再重新執行匯入處理");
+                    return BuildImportValidationFail(result);
+                }
+
+                string csvText;
+                using (var reader = new StreamReader(query.FileContent.OpenReadStream(), Encoding.UTF8, true))
+                {
+                    csvText = await reader.ReadToEndAsync();
+                }
+
+                // ---------- 1. 解析 ----------
+                var rows = ParseRolePermissionCsv(csvText, importType, result.Errors);
+                result.TotalRows = rows.Count;
+
+                if (result.Errors.Count > 0)
+                {
+                    return BuildImportValidationFail(result);
+                }
+
+                if (rows.Count == 0)
+                {
+                    result.Errors.Add("CSV 檔案沒有資料列（第 4 列起才視為資料）");
+                    return BuildImportValidationFail(result);
+                }
+
+                // ---------- 2. 驗證 ----------
+                await ValidateRolePermissionRows(query.SystemId, importType, rows, result.Errors);
+
+                if (result.Errors.Count > 0)
+                {
+                    return BuildImportValidationFail(result);
+                }
+
+                // ---------- 3. 全數通過才寫入 ----------
+                result.TotalRoles = rows.Select(r => r.RoleId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                result.AffectedRows = await _repository.ImportRolePermissions(
+                    query.SystemId, ImportRoleType, importType, rows, loginUserId);
+                result.IsImported = true;
+
+                _nLogger.Info("匯入完成。SystemId={0}, ImportType={1}, 資料列={2}, 寫入={3}",
+                    query.SystemId, importType, result.TotalRows, result.AffectedRows);
+
+                return ApiResponseVM<RolePermissionImportResultDto>.Ok(
+                    $"匯入成功，共 {result.TotalRows} 筆資料、新增 {result.AffectedRows} 筆權限", result);
+            }
+            catch (Exception ex)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                _nLogger.Error(ex, "ImportRolePermissions 發生例外: {0}", ex.ToString());
+                throw;
+            }
+        }
+
+        private static ApiResponseVM<RolePermissionImportResultDto> BuildImportValidationFail(
+            RolePermissionImportResultDto result)
+        {
+            result.IsImported = false;
+            result.AffectedRows = 0;
+
+            var response = ApiResponseVM<RolePermissionImportResultDto>.ValidationFail(
+                $"匯入未執行，檔案有 {result.Errors.Count} 項問題，請更正後重新匯入");
+            response.Data = result;
+            return response;
+        }
+
+        /// <summary>
+        /// 解析 CSV。格式錯誤逐列記進 errors 而不是丟例外，
+        /// 讓使用者一次看到全部問題，不用改一列跑一次。
+        /// </summary>
+        private static List<RolePermissionImportRowDto> ParseRolePermissionCsv(
+            string csvText, string importType, List<string> errors)
+        {
+            var rows = new List<RolePermissionImportRowDto>();
+            var isData = importType == RolePermissionImportType.Data;
+            var minColumns = isData ? 5 : 4;
+
+            var lines = csvText.Replace("\r\n", "\n").Split('\n');
+            var lineNumber = 0;
+
+            foreach (var raw in lines)
+            {
+                lineNumber++;
+
+                if (lineNumber < ImportDataStartLine)
+                {
+                    continue; // 說明、標題、範例
+                }
+
+                var line = raw.Trim();
+                if (line.Length == 0 || line.Replace(",", string.Empty).Trim().Length == 0)
+                {
+                    continue; // 空白列，以及 Excel 常留下的「只有逗號」的列
+                }
+
+                var cells = line.Split(',').Select(c => c.Trim()).ToArray();
+                if (cells.Length < minColumns)
+                {
+                    errors.Add($"第 {lineNumber} 列欄位數不足，應有 {minColumns} 欄");
+                    continue;
+                }
+
+                var row = new RolePermissionImportRowDto
+                {
+                    RowNumber = lineNumber,
+                    ApId = cells[0],
+                    RoleId = cells[1],
+                    FunId = cells[2]
+                };
+
+                if (isData)
+                {
+                    row.SubSys = cells[3];
+                    row.DataTypes = SplitImportList(cells[4]);
+                }
+                else
+                {
+                    row.BtnIds = SplitImportList(cells[3]);
+                }
+
+                rows.Add(row);
+            }
+
+            return rows;
+        }
+
+        /// <summary>多值欄位以 | 或 , 分隔，沿用既有匯入對按鈕代號的處理方式</summary>
+        private static List<string> SplitImportList(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return new List<string>();
+            }
+
+            var separator = value.Contains('|') ? '|' : ',';
+            return value.Split(separator)
+                        .Select(x => x.Trim())
+                        .Where(x => x.Length > 0)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+        }
+
+        /// <summary>
+        /// 逐列驗證並回填 OU_ID。錯誤全部蒐集、不在第一筆就中斷，使用者才能一次修完。
+        /// </summary>
+        private async Task ValidateRolePermissionRows(
+            string apId, string importType, List<RolePermissionImportRowDto> rows, List<string> errors)
+        {
+            // 角色：CSV 只帶代號，OU_ID 要查表回推
+            var roles = (await _repository.GetRolesForImport(apId, ImportRoleType)).ToList();
+            var roleOuMap = roles
+                .GroupBy(r => r.RoleId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key,
+                              g => g.Select(x => x.OuId).Distinct().ToList(),
+                              StringComparer.OrdinalIgnoreCase);
+
+            var functions = (await _repository.GetFunctionsForImport(apId)).ToList();
+            var functionMap = functions.ToDictionary(f => f.FunId, f => f, StringComparer.OrdinalIgnoreCase);
+
+            var isData = importType == RolePermissionImportType.Data;
+
+            var funBtnMap = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            if (!isData)
+            {
+                foreach (var item in await _repository.GetFunctionButtonsForImport(apId))
+                {
+                    if (!funBtnMap.TryGetValue(item.FunId, out var set))
+                    {
+                        set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        funBtnMap[item.FunId] = set;
+                    }
+                    set.Add(item.BtnId);
+                }
+            }
+
+            // 資料權限才需要：既有授權、既有系統別、各功能的可選組合
+            var authorized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var existingSubSys = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            var dataSourceCache = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
+
+            if (isData)
+            {
+                foreach (var item in await _repository.GetRoleFunctionsForImport(apId))
+                {
+                    authorized.Add($"{item.RoleType}|{item.OuId}|{item.RoleId}|{item.FunId}");
+                }
+
+                foreach (var item in await _repository.GetRoleFunctionDataForImport(apId))
+                {
+                    var key = $"{item.RoleType}|{item.OuId}|{item.RoleId}";
+                    if (!existingSubSys.TryGetValue(key, out var set))
+                    {
+                        set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        existingSubSys[key] = set;
+                    }
+                    set.Add(item.SubSys);
+                }
+            }
+
+            foreach (var row in rows)
+            {
+                var prefix = $"第 {row.RowNumber} 列";
+
+                if (!string.Equals(row.ApId, apId, StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add($"{prefix}應用系統代號「{row.ApId}」與選擇的系統「{apId}」不符");
+                }
+
+                if (string.IsNullOrWhiteSpace(row.RoleId))
+                {
+                    errors.Add($"{prefix}角色代號為必填");
+                }
+                else if (!roleOuMap.TryGetValue(row.RoleId, out var ouIds))
+                {
+                    errors.Add($"{prefix}角色代號「{row.RoleId}」不存在，或不是系統預設角色");
+                }
+                else if (ouIds.Count > 1)
+                {
+                    // 只帶角色代號時無法分辨是哪一個組室的角色，不可任選一個
+                    errors.Add($"{prefix}角色代號「{row.RoleId}」對應到多個組織單位（{string.Join("、", ouIds)}），無法辨識");
+                }
+                else
+                {
+                    row.OuId = ouIds[0];
+                }
+
+                if (string.IsNullOrWhiteSpace(row.FunId))
+                {
+                    errors.Add($"{prefix}程式功能代號為必填");
+                    continue;
+                }
+
+                if (!functionMap.TryGetValue(row.FunId, out var fun))
+                {
+                    errors.Add($"{prefix}程式功能代號「{row.FunId}」不存在");
+                    continue;
+                }
+
+                if (!isData)
+                {
+                    // 按鈕可以不給（只授權功能本身），但給了就必須是該功能定義過的
+                    funBtnMap.TryGetValue(row.FunId, out var validBtns);
+                    foreach (var btnId in row.BtnIds)
+                    {
+                        if (validBtns == null || !validBtns.Contains(btnId))
+                        {
+                            errors.Add($"{prefix}程式功能「{row.FunId}」沒有按鈕「{btnId}」");
+                        }
+                    }
+                    continue;
+                }
+
+                // ---------- 以下為資料權限格式 ----------
+                if (!string.Equals(fun.MgrData, "Y", StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add($"{prefix}程式功能「{row.FunId}」未標記為需要資料控管，不能設定資料權限");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(row.SubSys))
+                {
+                    errors.Add($"{prefix}系統別為必填");
+                }
+
+                if (row.DataTypes.Count == 0)
+                {
+                    errors.Add($"{prefix}資料類別為必填");
+                }
+
+                if (string.IsNullOrWhiteSpace(row.OuId))
+                {
+                    continue; // 角色已經有錯，後面的檢查沒有意義
+                }
+
+                // 資料權限依附在已授權的功能上。這裡不自動補授權——
+                // 用一份資料權限檔就能讓角色多出功能授權，是不該有的權限擴張。
+                if (!authorized.Contains($"{ImportRoleType}|{row.OuId}|{row.RoleId}|{row.FunId}"))
+                {
+                    errors.Add($"{prefix}角色「{row.RoleId}」尚未被授權程式功能「{row.FunId}」，請先完成按鈕功能設定");
+                    continue;
+                }
+
+                if (!dataSourceCache.TryGetValue(row.FunId, out var pairs))
+                {
+                    pairs = await _repository.GetDataSourcePairsForImport(fun.DataSource);
+                    dataSourceCache[row.FunId] = pairs;
+                }
+
+                if (pairs == null)
+                {
+                    errors.Add($"{prefix}程式功能「{row.FunId}」的資料來源尚未支援，無法驗證系統別與資料類別");
+                    continue;
+                }
+
+                foreach (var dataType in row.DataTypes)
+                {
+                    if (!pairs.Contains($"{row.SubSys}|{dataType}"))
+                    {
+                        errors.Add($"{prefix}程式功能「{row.FunId}」沒有系統別「{row.SubSys}」搭配資料類別「{dataType}」的資料");
+                    }
+                }
+            }
+
+            if (isData)
+            {
+                ValidateOneSubSysPerRole(rows, existingSubSys, errors);
+            }
+        }
+
+        /// <summary>
+        /// 一個角色只會對應一種系統別。因為匯入不刪除既有資料，
+        /// 若放行不同的系統別，角色就會同時擁有兩種，違反這個規則。
+        /// </summary>
+        private static void ValidateOneSubSysPerRole(
+            List<RolePermissionImportRowDto> rows,
+            Dictionary<string, HashSet<string>> existingSubSys,
+            List<string> errors)
+        {
+            var groups = rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.OuId) && !string.IsNullOrWhiteSpace(r.SubSys))
+                .GroupBy(r => $"{r.OuId}|{r.RoleId}", StringComparer.OrdinalIgnoreCase);
+
+            foreach (var group in groups)
+            {
+                var roleId = group.First().RoleId;
+
+                var inFile = group.Select(r => r.SubSys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (inFile.Count > 1)
+                {
+                    errors.Add($"角色「{roleId}」在檔案中出現多個系統別（{string.Join("、", inFile)}），一個角色只能對應一種系統別");
+                    continue;
+                }
+
+                var key = $"{ImportRoleType}|{group.Key}";
+                if (existingSubSys.TryGetValue(key, out var existing) &&
+                    existing.Count > 0 &&
+                    !existing.Contains(inFile[0]))
+                {
+                    errors.Add(
+                        $"角色「{roleId}」目前的系統別是「{string.Join("、", existing)}」，" +
+                        $"與檔案中的「{inFile[0]}」不同。匯入不會刪除既有設定，請先於畫面調整後再匯入");
+                }
+            }
+        }
+
         #endregion
     }
 }

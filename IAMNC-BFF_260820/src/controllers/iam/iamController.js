@@ -2961,6 +2961,58 @@ iamncController.updateFunctionDataPermissions = async (req, res) => {
   }
 };
 
+// 匯入角色權限（按鈕功能／資料權限兩種格式）
+// 與第 8 點的舊匯入分開：格式不同、寫入的資料表也不同，
+// 這裡多帶一個 ImportType 讓後端知道要用哪一種格式解析。
+iamncController.importRolePermissions = async (req, res) => {
+  try {
+    const file = req.files && req.files.length > 0 ? req.files[0] : null;
+
+    if (!file) {
+      return res.status(400).json({ success: false, message: "請選擇CSV檔" });
+    }
+
+    const FormData = (await import("form-data")).default;
+    const formData = new FormData();
+
+    formData.append("FileContent", file.buffer, {
+      filename: file.originalname,
+      contentType: file.mimetype,
+    });
+
+    const systemId = req.body.SystemId || req.body.systemId;
+    const importType = req.body.ImportType || req.body.importType;
+    const clientIpAddr = req.body.ClientIpAddr || req.body.clientIpAddr;
+    const fileName = req.body.FileName || req.body.fileName || file.originalname;
+
+    if (!systemId) {
+      return res.status(400).json({
+        success: false,
+        message: "缺少必填欄位 SystemId",
+      });
+    }
+
+    formData.append("SystemId", systemId);
+    formData.append("FileName", fileName);
+    if (importType) formData.append("ImportType", importType);
+    if (clientIpAddr) formData.append("ClientIpAddr", clientIpAddr);
+
+    const url = buildUrl("/iamnc1031n01/rolefunction/permissions/import");
+    const requestTimeout = Number(process.env.API_REQUEST_TIMEOUT) || 300000;
+    const response = await axios.post(url, formData, {
+      headers: buildForwardHeaders(req, formData),
+      maxContentLength: Infinity,
+      maxBodyLength: Infinity,
+      timeout: requestTimeout,
+      validateStatus: () => true,
+    });
+
+    return res.status(response.status).json(response.data);
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
 // 取得系統別清單（資料權限設定的上方選單）
 iamncController.getDataSubSystems = async (req, res) => {
   try {

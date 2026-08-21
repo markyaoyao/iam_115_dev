@@ -1582,5 +1582,227 @@ namespace Med3Core.IAMNC.Repository
         }
         #endregion
 
+        #region IAMNC1031 匯入（IAMCO_* 資料模型）
+
+        /// <summary>
+        /// 匯入用：取指定角色類型下的所有角色。
+        /// CSV 只帶角色代號，OU_ID 要靠這份清單回推；同一 (ROLE_TYPE, ROLE_ID)
+        /// 若對到多個 OU_ID，服務層要判定為無法辨識而讓整份檔案失敗，不可任選一個。
+        /// </summary>
+        public async Task<IEnumerable<(string RoleType, string OuId, string RoleId)>> GetRolesForImport(
+            string apId, string roleType)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetRolesForImport");
+            var sql = @"SELECT ROLE_TYPE, OU_ID, ROLE_ID
+                          FROM IAMCO_ROLE
+                         WHERE AP_ID = :apId
+                           AND ROLE_TYPE = :roleType";
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                sql,
+                new[] { new OracleParameter("apId", apId), new OracleParameter("roleType", roleType) },
+                _nLogger, "GetRolesForImport");
+
+            return rows.Select(r => (
+                r["ROLE_TYPE"]?.ToString() ?? string.Empty,
+                r["OU_ID"]?.ToString() ?? string.Empty,
+                r["ROLE_ID"]?.ToString() ?? string.Empty)).ToList();
+        }
+
+        /// <summary>匯入用：取應用系統下所有程式功能的資料控管設定</summary>
+        public async Task<IEnumerable<(string FunId, string MgrData, string DataSource)>> GetFunctionsForImport(string apId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetFunctionsForImport");
+            var sql = @"SELECT FUN_ID, MGR_DATA, DATA_SOURCE
+                          FROM IAMCO_FUN
+                         WHERE AP_ID = :apId";
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                sql, new[] { new OracleParameter("apId", apId) }, _nLogger, "GetFunctionsForImport");
+
+            return rows.Select(r => (
+                r["FUN_ID"]?.ToString() ?? string.Empty,
+                r["MGR_DATA"]?.ToString() ?? string.Empty,
+                r["DATA_SOURCE"]?.ToString() ?? string.Empty)).ToList();
+        }
+
+        /// <summary>匯入用：取每支功能定義了哪些按鈕（IAMCO_FUN_BTN）</summary>
+        public async Task<IEnumerable<(string FunId, string BtnId)>> GetFunctionButtonsForImport(string apId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetFunctionButtonsForImport");
+            var sql = @"SELECT FUN_ID, BTN_ID
+                          FROM IAMCO_FUN_BTN
+                         WHERE AP_ID = :apId";
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                sql, new[] { new OracleParameter("apId", apId) }, _nLogger, "GetFunctionButtonsForImport");
+
+            return rows.Select(r => (
+                r["FUN_ID"]?.ToString() ?? string.Empty,
+                r["BTN_ID"]?.ToString() ?? string.Empty)).ToList();
+        }
+
+        /// <summary>匯入用：取角色目前已授權的程式功能（IAMCO_ROLE_FUN）</summary>
+        public async Task<IEnumerable<(string RoleType, string OuId, string RoleId, string FunId)>> GetRoleFunctionsForImport(string apId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetRoleFunctionsForImport");
+            var sql = @"SELECT ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID
+                          FROM IAMCO_ROLE_FUN
+                         WHERE AP_ID = :apId";
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                sql, new[] { new OracleParameter("apId", apId) }, _nLogger, "GetRoleFunctionsForImport");
+
+            return rows.Select(r => (
+                r["ROLE_TYPE"]?.ToString() ?? string.Empty,
+                r["OU_ID"]?.ToString() ?? string.Empty,
+                r["ROLE_ID"]?.ToString() ?? string.Empty,
+                r["FUN_ID"]?.ToString() ?? string.Empty)).ToList();
+        }
+
+        /// <summary>匯入用：取角色目前已授予的資料權限（IAMCO_ROLE_FUN_DATA）</summary>
+        public async Task<IEnumerable<(string RoleType, string OuId, string RoleId, string FunId, string SubSys, string DataType)>>
+            GetRoleFunctionDataForImport(string apId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetRoleFunctionDataForImport");
+            var sql = @"SELECT ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE
+                          FROM IAMCO_ROLE_FUN_DATA
+                         WHERE AP_ID = :apId";
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                sql, new[] { new OracleParameter("apId", apId) }, _nLogger, "GetRoleFunctionDataForImport");
+
+            return rows.Select(r => (
+                r["ROLE_TYPE"]?.ToString() ?? string.Empty,
+                r["OU_ID"]?.ToString() ?? string.Empty,
+                r["ROLE_ID"]?.ToString() ?? string.Empty,
+                r["FUN_ID"]?.ToString() ?? string.Empty,
+                r["SUB_SYS"]?.ToString() ?? string.Empty,
+                r["DATA_TYPE"]?.ToString() ?? string.Empty)).ToList();
+        }
+
+        /// <summary>
+        /// 匯入用：解析某支功能的資料來源，回傳可選的 (SUB_SYS, DATA_TYPE)。
+        /// 與畫面共用同一份白名單，因此匯入不會放行畫面上選不到的組合。
+        /// 來源無法解析時回 null（與「來源是空的」區分開）。
+        /// </summary>
+        public async Task<HashSet<string>?> GetDataSourcePairsForImport(string dataSource)
+        {
+            var matched = DataSourceWhitelist.Keys
+                .FirstOrDefault(t => (dataSource ?? string.Empty).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0);
+
+            if (matched == null)
+            {
+                return null;
+            }
+
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                DataSourceWhitelist[matched], null, _nLogger, "GetDataSourcePairsForImport");
+
+            return rows.Select(r =>
+            {
+                var subSys = r["SUBSYS"]?.ToString() ?? r["SUB_SYS"]?.ToString() ?? string.Empty;
+                var dataType = r["DATATYPE"]?.ToString() ?? r["DATA_TYPE"]?.ToString() ?? string.Empty;
+                return $"{subSys}|{dataType}";
+            }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 匯入寫入。整批放在同一個交易裡，任何一筆丟例外就整批回滾——
+        /// 不做部分匯入。語意是「只新增，不刪除」：檔案沒提到的既有設定一律保留，
+        /// 已存在的組合直接略過（權限的授予與否沒有可更新的欄位，重複授予等於沒變）。
+        /// 呼叫前服務層必須已完成全部驗證，這裡不再判斷資料正確性。
+        /// </summary>
+        public async Task<int> ImportRolePermissions(
+            string apId, string roleType, string importType,
+            List<RolePermissionImportRowDto> rows, string loginUserId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-ImportRolePermissions");
+            using (ScopeContext.PushProperty("ImportRolePermissions", "匯入角色權限"))
+            {
+                var affected = 0;
+
+                await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
+                {
+                    if (importType == RolePermissionImportType.Button)
+                    {
+                        // 先確保角色對該功能有授權，再給按鈕。
+                        // 沒有 ROLE_FUN 的按鈕權限是孤兒資料，畫面上讀不到。
+                        var funSql = @"INSERT INTO IAMCO_ROLE_FUN
+                                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID,
+                                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                                       SELECT :apId, :roleType, :ouId, :roleId, :funId,
+                                              SYSDATE, :loginUserId, SYSDATE, :loginUserId
+                                         FROM dual
+                                        WHERE NOT EXISTS (
+                                              SELECT 1 FROM IAMCO_ROLE_FUN
+                                               WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
+                                                 AND OU_ID = :ouId AND ROLE_ID = :roleId
+                                                 AND FUN_ID = :funId )";
+
+                        var btnSql = @"INSERT INTO IAMCO_ROLE_FUN_BTN
+                                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, BTN_ID,
+                                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                                       SELECT :apId, :roleType, :ouId, :roleId, :funId, :btnId,
+                                              SYSDATE, :loginUserId, SYSDATE, :loginUserId
+                                         FROM dual
+                                        WHERE NOT EXISTS (
+                                              SELECT 1 FROM IAMCO_ROLE_FUN_BTN
+                                               WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
+                                                 AND OU_ID = :ouId AND ROLE_ID = :roleId
+                                                 AND FUN_ID = :funId AND BTN_ID = :btnId )";
+
+                        foreach (var row in rows)
+                        {
+                            affected += await conn.ExecuteAsync(funSql, new
+                            {
+                                apId, roleType, ouId = row.OuId, roleId = row.RoleId,
+                                funId = row.FunId, loginUserId
+                            }, tran);
+
+                            foreach (var btnId in row.BtnIds)
+                            {
+                                affected += await conn.ExecuteAsync(btnSql, new
+                                {
+                                    apId, roleType, ouId = row.OuId, roleId = row.RoleId,
+                                    funId = row.FunId, btnId, loginUserId
+                                }, tran);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var dataSql = @"INSERT INTO IAMCO_ROLE_FUN_DATA
+                                         ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE,
+                                           CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                                        SELECT :apId, :roleType, :ouId, :roleId, :funId, :subSys, :dataType,
+                                               SYSDATE, :loginUserId, SYSDATE, :loginUserId
+                                          FROM dual
+                                         WHERE NOT EXISTS (
+                                               SELECT 1 FROM IAMCO_ROLE_FUN_DATA
+                                                WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
+                                                  AND OU_ID = :ouId AND ROLE_ID = :roleId
+                                                  AND FUN_ID = :funId AND SUB_SYS = :subSys
+                                                  AND DATA_TYPE = :dataType )";
+
+                        foreach (var row in rows)
+                        {
+                            foreach (var dataType in row.DataTypes)
+                            {
+                                affected += await conn.ExecuteAsync(dataSql, new
+                                {
+                                    apId, roleType, ouId = row.OuId, roleId = row.RoleId,
+                                    funId = row.FunId, subSys = row.SubSys, dataType, loginUserId
+                                }, tran);
+                            }
+                        }
+                    }
+                });
+
+                _logger.LogInformation(
+                    "ImportRolePermissions 完成。ApId={ApId}, ImportType={ImportType}, 資料列={RowCount}, 實際寫入={Affected}",
+                    apId, importType, rows.Count, affected);
+
+                return affected;
+            }
+        }
+
+        #endregion
+
     }
 }

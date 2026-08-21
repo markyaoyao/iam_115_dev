@@ -362,6 +362,14 @@ router.post(
   iamncController.getDataSubSystems
 );
 
+// 2b. 匯入角色權限（按鈕功能／資料權限兩種格式，全有全無）
+//     檔案上傳，沿用第 8 點那條舊匯入所使用的 multer 中介層
+router.post(
+  "/iamnc1031n01/rolefunction/permissions/import",
+  upload.any(),
+  iamncController.importRolePermissions
+);
+
 // 3. 取得可選程式功能清單 - POST /iamncapi/iamnc1031n01/rolefunction/availablefunctions
 router.post(
   "/iamnc1031n01/rolefunction/availablefunctions",
