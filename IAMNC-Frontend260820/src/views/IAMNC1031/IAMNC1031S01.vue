@@ -54,8 +54,7 @@
                     :options="rolesOptions"
                     @change="handleRoleSelect"
                   />
-                  <BFormInput id="inputRoleId" v-model="formData.roleId" />
-                  <BButton variant="outline-success" @click="handleRoleChange"> 尋找 </BButton>
+                  <BFormInput id="inputRoleId" v-model="formData.roleId" readonly />
                 </div>
               </div>
             </div>
@@ -321,10 +320,9 @@ const defaultFormData = {
 
 // 角色類別（ROLE_TYPE）。值與文字比照 IAMNC1031S03，
 // 規格書 doc/IAMCO_ROLE.xlsx 的定義為 1-系統預設角色、2-自訂單位角色
-const roleTypeOptions = [
-  { value: '1', text: '系統預設角色' },
-  { value: '2', text: '自訂角色' }
-];
+// 查詢角色類別只提供系統預設角色。ROLE_TYPE='2'（自訂角色）的資料模型仍在，
+// 相關分支也保留著，日後要開放只需把選項加回來。
+const roleTypeOptions = [{ value: '1', text: '系統預設角色' }];
 
 // 表單驗證狀態
 const validationErrors = reactive({

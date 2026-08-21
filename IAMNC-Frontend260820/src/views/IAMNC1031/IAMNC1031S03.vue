@@ -223,15 +223,15 @@ const defaultFormData = {
   systemId: 'MED3', // 預設為 'MED3'
   roleKindId: '全部類別', // 預設為「全部類別」
   roleId: '',
-  roleType: '2',
+  roleType: '1', // 角色類別目前只提供系統預設角色，預設值要與 roleTypeOptions 一致，
+                 // 否則單選鈕會指向不存在的選項而顯示為未選取
   roleKey: '', // 角色下拉的複合鍵 ROLE_TYPE|OU_ID|ROLE_ID
   ouId: '' // 組織單位，與 roleType 共同構成角色鍵
 };
 
-const roleTypeOptions = [
-  { value: '1', text: '系統預設角色' },
-  { value: '2', text: '自訂角色' }
-];
+// 查詢角色類別只提供系統預設角色。ROLE_TYPE='2'（自訂角色）的資料模型仍在，
+// 相關分支也保留著，日後要開放只需把選項加回來。
+const roleTypeOptions = [{ value: '1', text: '系統預設角色' }];
 
 const formData = reactive({ ...defaultFormData });
 
@@ -439,8 +439,10 @@ const initializeData = async () => {
     loadingStore.show('正在初始化頁面資料...');
 
     try {
-      // 恢復表單預設值
-      formData.roleType = '2';
+      // 恢復表單預設值。這裡曾寫死 '2'，會蓋掉 defaultFormData；
+      // 角色類別目前只提供系統預設角色，寫死成不存在的選項會讓單選鈕顯示為未選取，
+      // 角色下拉也會篩到空的。改為沿用 defaultFormData，不要在兩個地方各定義一次。
+      formData.roleType = defaultFormData.roleType;
       formData.roleKindId = '全部類別';
       formData.roleId = '';
 
