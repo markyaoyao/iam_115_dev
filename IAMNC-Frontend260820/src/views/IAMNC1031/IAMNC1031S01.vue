@@ -23,7 +23,7 @@
               </div>
             </div>
           </BaseCol>
-          <!-- <BaseCol :span="24">
+          <BaseCol :span="24">
             <div class="responsive-form single-column">
               <div class="form-pair inline-flex-group">
                 <label
@@ -31,18 +31,17 @@
                   :class="{ 'form-grid__label--error': validationErrors.roleKindId }"
                   for="inputRoleKindId"
                 >
-                  <span class="text-danger">*</span> 角色類別
+                  角色類別
                 </label>
                 <BaseSelect
                   v-model="formData.roleKindId"
                   :options="roleKindOptions"
                   :class="{ 'is-invalid': validationErrors.roleKindId }"
-                  @blur="validateField('roleKindId')"
                   @change="handleRoleKindChange"
                 />
               </div>
             </div>
-          </BaseCol> -->
+          </BaseCol>
           <BaseCol :span="24">
             <div class="responsive-form single-column">
               <div class="form-pair">
@@ -85,7 +84,7 @@
         <BaseSelect
           v-model="formData.busCode"
           :options="busCodeOptions"
-          :disabled="busCodeOptions.length === 0"
+          :disabled="!formData.roleId || busCodeOptions.length === 0"
           @change="handleBusCodeChange"
         />
       </div>
@@ -527,35 +526,34 @@ const initializeData = async () => {
         }
 
         // 處理角色類別清單 - 使用獨立函數
-        // roleKindOptions.value = handleRoleKindListData(data.roleKindList);
-        // if (data.roleKindList && Array.isArray(data.roleKindList)) {
-        //   loadResults.push(`角色類別: ${data.roleKindList.length} 筆 (含全部類別)`);
-        // }
+        roleKindOptions.value = handleRoleKindListData(data.roleKindList);
+        if (data.roleKindList && Array.isArray(data.roleKindList)) {
+          loadResults.push(`角色類別: ${data.roleKindList.length} 筆 (含全部類別)`);
+        }
 
         // 處理角色清單 - 使用獨立函數，儲存完整資料並生成選項
-        // const roleResult = handleRoleListData(data.roleList);
-        // allRoleList.value = roleResult.fullDataList; // 儲存完整資料供本地篩選
-        // rolesOptions.value = roleResult.selectOptions; // 綁定到下拉選單
-        // if (roleResult.fullDataList.length > 0) {
-        //   loadResults.push(`角色清單: ${roleResult.fullDataList.length} 筆`);
+        const roleResult = handleRoleListData(data.roleList);
+        allRoleList.value = roleResult.fullDataList; // 儲存完整資料供本地篩選
+        rolesOptions.value = roleResult.selectOptions; // 綁定到下拉選單
+        if (roleResult.fullDataList.length > 0) {
+          loadResults.push(`角色清單: ${roleResult.fullDataList.length} 筆`);
 
-        //   // 將全角色清單存入 systemStore 供匯入頁面使用
-        //   const allRoles = roleResult.fullDataList.map((item) => ({
-        //     code: item.value,
-        //     name: item.label
-        //   }));
-        //   systemStore.setAllRoles(allRoles);
-        // }
-
-        // 預設角色
-        if (data.defaultRoleList) {
-          const defaultRoleList = data.defaultRoleList.map((item) => ({
-            value: item.value,
-            label: `${item.value}-${item.label}`
+          // 將全角色清單存入 systemStore 供匯入頁面使用
+          const allRoles = roleResult.fullDataList.map((item) => ({
+            code: item.value,
+            name: item.label
           }));
+          systemStore.setAllRoles(allRoles);
+        }
 
-          rolesOptions.value = defaultRoleList;
-          systemStore.setDefaultRoles(rolesOptions.value);
+        // 預設角色：僅存入 store 供其他頁面使用，不覆蓋角色下拉
+        if (data.defaultRoleList) {
+          systemStore.setDefaultRoles(
+            data.defaultRoleList.map((item) => ({
+              value: item.value,
+              label: `${item.value}-${item.label}`
+            }))
+          );
         }
 
         // 處理第一層目錄清單 - 使用獨立函數
@@ -565,10 +563,9 @@ const initializeData = async () => {
         }
 
         queryStatus.value = 'Init'; // 設定初始狀態
-        await getFunctionsBusCode();
-        // ✅ 移除這裡的 refreshAll()，因為 getFunctionsBusCode() 會觸發 @change="handleBusCodeChange"
-        // handleBusCodeChange 會自動呼叫 refreshAll()
-        // await refreshAll();
+        // 子系統代號改到「選完角色」才帶入（handleRoleChange），
+        // 原本在這裡呼叫 getFunctionsBusCode() 並倚賴它觸發 @change="handleBusCodeChange"，
+        // 但 busCode 是程式指派的、不會觸發 @change，因此首次載入時下方表格永遠是空的。
       } else {
         // 處理 API 回傳的錯誤
         const errorMessage = getErrorMessage(response, '初始化失敗');
@@ -811,6 +808,11 @@ const handleSystemChange = async (value) => {
   formData.roleKindId = '全部類別'; // 重置角色類別為預設值
   formData.roleId = ''; // 清空角色選擇
   formData.firstFolderId = ''; // 清空首層目錄選擇
+  // 系統換了，子系統代號與下方維護清單都不再有效
+  formData.busCode = '';
+  busCodeOptions.value = [];
+  displayedRecords.value = [];
+  totalCount.value = 0;
 
   // 重新載入系統數據（initializeData 會自動覆蓋 roleKindOptions, rolesOptions, firstFolderOptions）
   await initializeData();
@@ -1240,6 +1242,30 @@ const handleBusCodeChange = async () => {
   }
 };
 
+// 角色類別變更：以 allRoleList 在本地篩選角色下拉，不重打 API
+const handleRoleKindChange = () => {
+  const kind = formData.roleKindId;
+  const source =
+    !kind || kind === '全部類別'
+      ? allRoleList.value
+      : allRoleList.value.filter((r) => r.roleKindId === kind);
+
+  rolesOptions.value = [
+    { value: '', label: '' },
+    ...source.map((r) => ({ value: r.value, label: `${r.value} - ${r.label}` }))
+  ];
+
+  // 原本選的角色若不在新清單內，一併清空並收掉下方維護區
+  if (formData.roleId && !source.some((r) => r.value === formData.roleId)) {
+    formData.roleId = '';
+    formData.busCode = '';
+    busCodeOptions.value = [];
+    displayedRecords.value = [];
+    totalCount.value = 0;
+    queryStatus.value = 'Init';
+  }
+};
+
 let isHandlingRoleChange = false; // ✅ 防止重複呼叫
 
 const handleRoleChange = async () => {
@@ -1252,6 +1278,21 @@ const handleRoleChange = async () => {
 
   try {
     loadingStore.show();
+
+    // 未選角色就把下方清單清掉，避免殘留上一個角色的資料
+    if (!formData.roleId) {
+      formData.busCode = '';
+      busCodeOptions.value = [];
+      displayedRecords.value = [];
+      totalCount.value = 0;
+      queryStatus.value = 'Init';
+      return;
+    }
+
+    // 流程：選完角色 → 帶入子系統代號（預設第一個）→ 載入下方維護清單
+    // 子系統代號的清單只跟系統有關（SELECT DISTINCT BUS_CODE FROM IAMNO_FUNCTION
+    // WHERE SYSTEM_CODE = :systemcode），這裡是流程順序的安排，不是依角色過濾。
+    await getFunctionsBusCode();
     await refreshAll();
 
     // 更新狀態為有資料，啟用更正按鈕
