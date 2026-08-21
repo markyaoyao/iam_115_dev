@@ -951,7 +951,7 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 }
 
                 var result = await _repository.GetFunctionDataPermissions(
-                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId);
+                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId, query.SubSys);
 
                 if (result == null)
                 {
@@ -963,6 +963,24 @@ namespace Med3Core.IAMNC.Business.EF.Service
             catch (Exception ex)
             {
                 _nLogger.Error(ex, "GetFunctionDataPermissions 發生例外: {0}", ex.ToString());
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 取得系統別清單（資料權限設定的上方選單）
+        /// </summary>
+        public async Task<ApiResponseVM<object>> GetDataSubSystems()
+        {
+            using var activity = _activitySource.StartActivity("Service-GetDataSubSystems");
+            try
+            {
+                var result = await _repository.GetDataSubSystems();
+                return ApiResponseVM<object>.Ok("Success", result);
+            }
+            catch (Exception ex)
+            {
+                _nLogger.Error(ex, "GetDataSubSystems 發生例外: {0}", ex.ToString());
                 throw;
             }
         }

@@ -306,6 +306,28 @@ namespace Med3Core.IAMNC.Controllers.Public
         }
 
         /// <summary>
+        /// 取得系統別清單，供資料權限設定的上方選單使用
+        /// </summary>
+        [HttpPost("dataPermissions/subSystems")]
+        public async Task<IActionResult> GetDataSubSystems()
+        {
+            using var activity = _activitySource.StartActivity("API-IAMNC1031-GetDataSubSystems");
+            using (NLogHelper.Log_PushCaseScope("IAMNC1031-GetDataSubSystems"))
+            {
+                try
+                {
+                    var result = await _service.GetDataSubSystems();
+                    return result.Success ? Ok(result) : BadRequest(result);
+                }
+                catch (Exception ex)
+                {
+                    _nLogger.Error(ex, "GetDataSubSystems 發生例外");
+                    return StatusCode(500, $"{ex}");
+                }
+            }
+        }
+
+        /// <summary>
         /// 更新某支功能的資料功能權限
         /// </summary>
         [HttpPost("dataPermissions/update")]

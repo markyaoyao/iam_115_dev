@@ -76,6 +76,14 @@
         public string RenameData { get; set; } = "資料類別";
 
         /// <summary>
+        /// 這支功能是否需要資料控管（IAMCO_FUN.MGR_DATA = 'Y'）。
+        /// 與 DataSourceResolved 是兩件事：需要控管、但來源解析不出來時，
+        /// 這裡是 true 而 DataSourceResolved 是 false。畫面要用這個旗標決定
+        /// 功能該不該出現在資料權限設定的選單裡，不要去比對 DataSourceMessage 的字串。
+        /// </summary>
+        public bool IsDataManaged { get; set; }
+
+        /// <summary>
         /// 資料來源是否可解析。IAMCO_FUN.DATA_SOURCE 存的是一段 SQL 字串，
         /// 但那個欄位由 IAMNC1020 畫面自由輸入，直接拿去執行等同 SQL injection，
         /// 因此後端改以白名單比對來源資料表，無法對應時此旗標為 false、Options 為空。
@@ -85,6 +93,25 @@
         /// <summary>無法解析時的說明，供畫面提示用</summary>
         public string? DataSourceMessage { get; set; }
 
+        /// <summary>
+        /// 這個角色在這支功能下已授予的系統別。實務上一個角色只會對應一種系統別，
+        /// 畫面用它來決定上方「子系統代號」預設選哪一個。理論上可能多筆，故用清單。
+        /// </summary>
+        public List<string> GrantedSubSys { get; set; } = new();
+
         public List<DataPermissionOptionDto> Options { get; set; } = new();
+    }
+
+    /// <summary>
+    /// 系統別選項。來源是 ICMCO_CODE 中 SUB_SYS='PXX'、DATA_TYPE='986' 的那組代碼，
+    /// 依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述「系統別=ICMCO_CODE(PXX,986)」。
+    /// </summary>
+    public class DataSubSystemDto
+    {
+        /// <summary>系統別代號，會存進 IAMCO_ROLE_FUN_DATA.SUB_SYS</summary>
+        public string Code { get; set; } = string.Empty;
+
+        /// <summary>系統別名稱</summary>
+        public string? CodeName { get; set; }
     }
 }

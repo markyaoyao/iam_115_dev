@@ -80,6 +80,14 @@
         /// <summary>程式功能代號</summary>
         public string FunId { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 系統別（對應 IAMCO_ROLE_FUN_DATA.SUB_SYS）。
+        /// 規格書 IAMCO_FUN.DATA_SOURCE 的資料描述寫明「系統別=ICMCO_CODE(PXX,986)」，
+        /// 也就是系統別是一份與功能無關的共用代碼；資料類別才是逐功能不同。
+        /// 查詢時帶入可把可選的資料類別限縮在該系統別之下，不帶則不限縮。
+        /// </summary>
+        public string? SubSys { get; set; }
+
         /// <summary>要授予的 (SUB_SYS, DATA_TYPE) 組合，更新時使用</summary>
         public List<Med3Core.IAMNC.Business.Models.Dtos.DataPermissionKeyDto> SelectedDataPermissions { get; set; } = new();
     }

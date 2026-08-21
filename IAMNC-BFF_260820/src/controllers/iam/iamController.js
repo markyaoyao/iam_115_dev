@@ -2961,6 +2961,21 @@ iamncController.updateFunctionDataPermissions = async (req, res) => {
   }
 };
 
+// 取得系統別清單（資料權限設定的上方選單）
+iamncController.getDataSubSystems = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1031n01/rolefunction/dataPermissions/subSystems"),
+      req.body,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
 iamncController.updateByPermissions = async (req, res) => {
   try {
     return doRequest(

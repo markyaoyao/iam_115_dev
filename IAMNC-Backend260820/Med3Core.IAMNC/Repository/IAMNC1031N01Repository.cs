@@ -223,10 +223,51 @@ namespace Med3Core.IAMNC.Repository
             };
 
         /// <summary>
+        /// 取得系統別清單。
+        /// </summary>
+        /// <remarks>
+        /// 依規格書 doc/IAMCO_FUN.xlsx 中 DATA_SOURCE 的資料描述：
+        ///   系統別=ICMCO_CODE(PXX,986)
+        ///   ICMNC0130=ICMCO_CODETYPE、ICMNC0601=ICMCO_DLTEMPLATE_DEF
+        /// 也就是系統別是一份與功能無關的共用代碼（ICMCO_CODE 的 PXX/986 這組），
+        /// 各功能自己的來源只負責資料類別。取碼寫法比照 IAMNC1050 等既有作業。
+        /// </remarks>
+        public async Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems()
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetDataSubSystems");
+            using (ScopeContext.PushProperty("GetDataSubSystems", "取得系統別清單"))
+            {
+                try
+                {
+                    var sql = @"SELECT CODE, CODE_CNAME
+                                  FROM ICMCO_CODE
+                                 WHERE SUB_SYS = 'PXX'
+                                   AND DATA_TYPE = '986'
+                                 ORDER BY CODE";
+
+                    var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                        sql, null, _nLogger, "GetDataSubSystems");
+
+                    return rows.Select(r => new DataSubSystemDto
+                    {
+                        Code = r["CODE"]?.ToString() ?? string.Empty,
+                        CodeName = r["CODE_CNAME"]?.ToString()
+                    }).ToList();
+                }
+                catch (Exception ex)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+                    _logger.LogError(ex, "GetDataSubSystems 發生例外: {Error}", ex.ToString());
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
         /// 取得某支功能的資料功能權限設定（可選清單 + 該角色已授予的項目）
         /// </summary>
         public async Task<FunctionDataPermissionDto?> GetFunctionDataPermissions(
-            string apId, string roleType, string ouId, string roleId, string funId)
+            string apId, string roleType, string ouId, string roleId, string funId, string? subSys)
         {
             using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetFunctionDataPermissions");
             using (ScopeContext.PushProperty("GetFunctionDataPermissions", "取得資料功能權限"))
@@ -260,8 +301,10 @@ namespace Med3Core.IAMNC.Repository
                             ? "資料類別" : fun["RENAME_DATA"]!.ToString()!
                     };
 
+                    dto.IsDataManaged = string.Equals(mgrData, "Y", StringComparison.OrdinalIgnoreCase);
+
                     // 只有 MGR_DATA='Y' 的功能才需要設定資料權限
-                    if (!string.Equals(mgrData, "Y", StringComparison.OrdinalIgnoreCase))
+                    if (!dto.IsDataManaged)
                     {
                         dto.DataSourceMessage = "此功能未標記為需要資料控管（IAMCO_FUN.MGR_DATA 不是 Y）";
                         return dto;
@@ -274,9 +317,15 @@ namespace Med3Core.IAMNC.Repository
 
                     if (matched == null)
                     {
+                        // 畫面上不顯示這件事（會讓使用者看到看不懂也處理不了的訊息），
+                        // 但一定要留下紀錄：這是「功能標記了要控管、卻沒有可用來源」的狀態，
+                        // 日後補白名單或補來源定義時要查得到是哪些功能、哪些角色碰到。
+                        // 結構化欄位（FunId / DataSource / RoleId）加上 NLog 內建的
+                        // LogTime、UserId、RequestPath，可直接在日誌查詢平台上撈。
                         _logger.LogWarning(
-                            "GetFunctionDataPermissions: DATA_SOURCE 不在白名單內，FunId={FunId}, DataSource={DataSource}",
-                            funId, dataSource);
+                            "GetFunctionDataPermissions: DATA_SOURCE 不在白名單內，資料權限設定無法提供選項。"
+                            + " ApId={ApId}, FunId={FunId}, RoleType={RoleType}, OuId={OuId}, RoleId={RoleId}, DataSource={DataSource}",
+                            apId, funId, roleType, ouId, roleId, dataSource);
                         dto.DataSourceMessage = "此功能的資料來源尚未支援，請確認 IAMCO_FUN.DATA_SOURCE 設定";
                         return dto;
                     }
@@ -311,18 +360,31 @@ namespace Med3Core.IAMNC.Repository
                         .Select(r => $"{r["SUB_SYS"]}|{r["DATA_TYPE"]}")
                         .ToHashSet();
 
+                    // 已授予的系統別。實務上一個角色只對應一種，畫面拿它決定預設選哪個
+                    dto.GrantedSubSys = selRows
+                        .Select(r => r["SUB_SYS"]?.ToString() ?? string.Empty)
+                        .Where(x => !string.IsNullOrEmpty(x))
+                        .Distinct()
+                        .ToList();
+
                     dto.Options = optionRows.Select(r =>
                     {
-                        var subSys = r["SUBSYS"]?.ToString() ?? r["SUB_SYS"]?.ToString() ?? string.Empty;
+                        var optSubSys = r["SUBSYS"]?.ToString() ?? r["SUB_SYS"]?.ToString() ?? string.Empty;
                         var dataType = r["DATATYPE"]?.ToString() ?? r["DATA_TYPE"]?.ToString() ?? string.Empty;
                         return new DataPermissionOptionDto
                         {
-                            SubSys = subSys,
+                            SubSys = optSubSys,
                             DataType = dataType,
                             DataTypeName = r["DATATYPENAME"]?.ToString() ?? r["DATA_TYPE_NAME"]?.ToString(),
-                            IsChecked = granted.Contains($"{subSys}|{dataType}")
+                            IsChecked = granted.Contains($"{optSubSys}|{dataType}")
                         };
-                    }).ToList();
+                    })
+                    // 系統別是先選的，資料類別只列該系統別底下的。
+                    // 在記憶體篩而不是塞進 SQL，是因為白名單查詢是寫死的常數字串，
+                    // 動態串 WHERE 會讓那份「不接受外部輸入」的保證變得不好驗證。
+                    .Where(o => string.IsNullOrEmpty(subSys) ||
+                                string.Equals(o.SubSys, subSys, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
 
                     return dto;
                 }

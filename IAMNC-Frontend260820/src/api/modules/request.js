@@ -887,6 +887,15 @@ export const iamnc1031 = {
     );
   },
 
+  // 取得系統別清單。依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述
+  // 「系統別=ICMCO_CODE(PXX,986)」，系統別與功能無關，是一份共用代碼
+  getDataSubSystems: async () => {
+    return await serverApi.Post(
+      `${prefix}/IAMNC1031N01/rolefunction/dataPermissions/subSystems`,
+      {}
+    );
+  },
+
   // 更新某支功能的資料功能權限
   updateFunctionDataPermissions: async (query) => {
     return await serverApi.Post(

@@ -27,6 +27,9 @@ namespace Med3Core.IAMNC.Business.Interfaces
         /// </summary>
         Task<ApiResponseVM<object>> GetFunctionDataPermissions(DataPermissionQuery query);
 
+        /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
+        Task<ApiResponseVM<object>> GetDataSubSystems();
+
         Task<ApiResponseVM<object>> UpdateFunctionDataPermissions(DataPermissionQuery query, string loginUserId);
 
         Task<ApiResponseVM<object>> QueryRoleAuthorizedFunctionsWithButtonState(GetFunctionsQuery query, string loginBranchCode);

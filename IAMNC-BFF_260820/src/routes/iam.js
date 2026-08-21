@@ -355,6 +355,12 @@ router.post(
   "/iamnc1031n01/rolefunction/dataPermissions/update",
   iamncController.updateFunctionDataPermissions
 );
+//    系統別清單。依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述「系統別=ICMCO_CODE(PXX,986)」，
+//    系統別與功能無關，是一份共用代碼，所以獨立一條路由
+router.post(
+  "/iamnc1031n01/rolefunction/dataPermissions/subSystems",
+  iamncController.getDataSubSystems
+);
 
 // 3. 取得可選程式功能清單 - POST /iamncapi/iamnc1031n01/rolefunction/availablefunctions
 router.post(

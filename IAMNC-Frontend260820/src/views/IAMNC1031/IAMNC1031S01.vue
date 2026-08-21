@@ -81,15 +81,15 @@
                         選項來自外部資料來源、欄位名稱還是動態的（RENAME_SYS/RENAME_DATA） -->
       <BTabs v-model="activeTabIndex" class="mt-2">
         <BTab title="按鈕功能設定">
-      <div class="form-pair">
-        <label class="pair-label is-required">子系統代號</label>
-        <BaseSelect
-          v-model="formData.busCode"
-          :options="busCodeOptions"
-          :disabled="!formData.roleId || busCodeOptions.length === 0"
-          @change="handleBusCodeChange"
-        />
-      </div>
+          <div class="form-pair">
+            <label class="pair-label is-required">子系統代號</label>
+            <BaseSelect
+              v-model="formData.busCode"
+              :options="busCodeOptions"
+              :disabled="!formData.roleId || busCodeOptions.length === 0"
+              @change="handleBusCodeChange"
+            />
+          </div>
       <DisplayTable
         :items="displayedRecords"
         :totalCount="totalCount"
@@ -108,7 +108,6 @@
           <th class="text-center">功能代碼</th>
           <th class="text-center">功能名稱</th>
           <th class="text-center">按鈕權限</th>
-          <th class="text-center">操作</th>
         </template>
 
         <!-- 表身 -->
@@ -148,36 +147,48 @@
                       class="text-muted">（此功能未定義按鈕）</span>
               </div>
             </td>
-            <td>
-              <div class="d-flex flex-column justify-content-center align-items-center gap-2">
-                <!-- 資料功能權限（IAMCO_ROLE_FUN_DATA）尚未實作，先停用佔位 -->
-                <BButton disabled title="資料功能權限尚未實作">資料權限</BButton>
-              </div>
-            </td>
           </tr>
         </template>
       </DisplayTable>
         </BTab>
 
         <BTab title="資料權限設定">
-          <!-- 只列出 MGR_DATA='Y' 的功能。這些功能在操作時（例如代碼資料作業）
-               只能維護被授予的 (系統別, 資料類別) 組合 -->
-          <div v-if="dataPermFunctions.length === 0" class="text-muted p-3">
-            此角色已授權的功能中，沒有需要資料控管的功能（IAMCO_FUN.MGR_DATA = 'Y'）。
+          <!-- 規格書 doc/IAMCO_FUN.xlsx 的 DATA_SOURCE 資料描述欄寫明：
+                 系統別=ICMCO_CODE(PXX,986)
+                 ICMNC0130=ICMCO_CODETYPE、ICMNC0601=ICMCO_DLTEMPLATE_DEF
+               也就是系統別是一份與功能無關的共用代碼，資料類別才是逐功能不同。
+               所以上方先選系統別（一個角色只對應一種），下方各功能各自列出
+               該系統別底下可操作的資料類別。 -->
+          <div class="form-pair">
+            <label class="pair-label is-required">子系統代號</label>
+            <BaseSelect
+              v-model="formData.dataSubSys"
+              :options="dataSubSysOptions"
+              :disabled="!formData.roleId || dataSubSysOptions.length === 0"
+              @change="handleDataSubSysChange"
+            />
           </div>
 
-          <div v-for="fn in dataPermFunctions" :key="fn.funId" class="border rounded p-3 mb-3">
+          <div v-if="!formData.roleId" class="text-muted">請先選擇角色。</div>
+
+          <div v-else-if="displayedDataPermFunctions.length === 0" class="text-muted">
+            此角色目前沒有可設定的資料權限。
+          </div>
+
+          <!-- 一個系統別的設定會套用到每一支需要控管的功能上，但資料類別的清單
+               是各功能自己的來源（ICMNC0130 來自 ICMCO_CODETYPE、
+               ICMNC0601 來自 ICMCO_DLTEMPLATE_DEF），內容不同，所以分開列。 -->
+          <div v-for="fn in displayedDataPermFunctions" :key="fn.funId" class="mb-4">
             <div class="fw-bold mb-2">{{ fn.funId }}　{{ fn.funName }}</div>
 
-            <div v-if="!fn.dataSourceResolved" class="text-muted">
-              {{ fn.dataSourceMessage || '此功能的資料來源尚未支援' }}
+            <div v-if="!fn.options || fn.options.length === 0" class="text-muted">
+              此系統別底下沒有可設定的{{ fn.renameData }}。
             </div>
 
             <table v-else class="table table-sm table-bordered mb-0">
               <thead>
                 <tr>
                   <th class="text-center" style="width: 6rem">授權</th>
-                  <th class="text-center">{{ fn.renameSys }}</th>
                   <th class="text-center">{{ fn.renameData }}</th>
                   <th class="text-center">名稱</th>
                 </tr>
@@ -187,7 +198,6 @@
                   <td class="text-center">
                     <input type="checkbox" v-model="opt.isChecked" />
                   </td>
-                  <td class="text-center">{{ opt.subSys }}</td>
                   <td class="text-center">{{ opt.dataType }}</td>
                   <td>{{ opt.dataTypeName }}</td>
                 </tr>
@@ -305,6 +315,7 @@ const defaultFormData = {
   roleKey: '', // 角色下拉的複合鍵 ROLE_TYPE|OU_ID|ROLE_ID
   ouId: '', // 組織單位，與 roleType 共同構成角色鍵
   busCode: '', // 子系統代號，選完角色後才帶入
+  dataSubSys: '', // 資料權限設定的系統別（IAMCO_ROLE_FUN_DATA.SUB_SYS），選完角色後才帶入
   firstFolderId: '' // 首層目錄預設為空
 };
 
@@ -994,6 +1005,36 @@ const activeTabIndex = ref(0);
 // 資料權限設定：僅 MGR_DATA='Y' 的功能
 const dataPermFunctions = ref([]);
 
+// 畫面只列出資料來源解析得出來的功能。
+// 「標記了要控管、但來源不支援」的功能（目前是 ICMNC0601，來源
+// ICMCO_DLTEMPLATE_DEF 還沒有欄位定義）在畫面上不顯示——顯示了使用者也處理不了。
+// 這件事不會就此消失：後端在解析不出來源時會寫一筆 Warning，
+// 帶 ApId / FunId / RoleType / OuId / RoleId / DataSource 等結構化欄位，
+// 日後要補白名單或補來源定義時，可直接從日誌查詢平台撈出是哪些功能、哪些角色碰到。
+// 仍保留在 dataPermFunctions 裡（沒有濾掉），因為儲存時要據此略過，不能誤刪既有資料。
+const displayedDataPermFunctions = computed(() =>
+  dataPermFunctions.value.filter((fn) => fn.dataSourceResolved)
+);
+
+// 系統別下拉。來源是 ICMCO_CODE 的 PXX/986 代碼組，與功能無關
+const dataSubSysOptions = ref([]);
+
+const loadDataSubSystems = async () => {
+  if (dataSubSysOptions.value.length > 0) return; // 共用代碼，取一次就好
+
+  const resp = await iamnc1031.getDataSubSystems();
+  dataSubSysOptions.value = (resp?.data ?? []).map((x) => ({
+    value: x.code,
+    label: x.codeName ? `${x.code}　${x.codeName}` : x.code
+  }));
+};
+
+// 換系統別等於整組重選：重查後勾選狀態會回到該系統別在 DB 的實際內容。
+// 這是刻意的——一個角色只對應一種系統別，舊系統別的勾選本來就不該被帶著走。
+const handleDataSubSysChange = async () => {
+  await loadDataPermissions();
+};
+
 const stateCache = ref(new Map());
 
 /* ================== 同步單列到 cache（分頁切換還原關鍵） ================== */
@@ -1158,8 +1199,11 @@ const loadDataPermissions = async () => {
   dataPermFunctions.value = [];
 
   if (!formData.roleId || !formData.roleType || !formData.ouId) {
+    formData.dataSubSys = '';
     return;
   }
+
+  await loadDataSubSystems();
 
   // 只問「該角色已授權」的功能，未授權的談不上資料權限
   const authorizedFunIds = [];
@@ -1176,18 +1220,34 @@ const loadDataPermissions = async () => {
       roleType: formData.roleType,
       ouId: formData.ouId,
       roleId: formData.roleId,
-      funId
+      funId,
+      // 首次載入時還不知道要選哪個系統別，先不帶讓後端回全部；
+      // 後端的 grantedSubSys 不受這個篩選影響，所以下面仍能算出預設值
+      subSys: formData.dataSubSys || null
     });
 
     const d = resp?.data;
-    // 後端對「未標記資料控管」的功能會回 dataSourceResolved=false 且附說明，
-    // 這類不列進頁簽，避免清單被不需設定的功能塞滿
-    if (d && (d.dataSourceResolved || d.options?.length)) {
+    // 依 isDataManaged（IAMCO_FUN.MGR_DATA='Y'）決定要不要列入選單。
+    // 不能改看 dataSourceResolved——那是「來源解析得出來嗎」，是另一件事：
+    // ICMNC0601 需要控管但來源 ICMCO_DLTEMPLATE_DEF 還沒進白名單，
+    // 它仍該出現在選單裡，選到時由下方顯示原因，而不是整支功能悄悄消失。
+    if (d?.isDataManaged) {
       results.push(d);
     }
   }
 
   dataPermFunctions.value = results;
+
+  // 還沒決定系統別時（剛選好角色、或剛清除過），優先沿用該角色在 DB 裡已授予的，
+  // 沒有就退回清單第一個；決定後要再查一次，才能把資料類別限縮在該系統別底下。
+  if (!formData.dataSubSys) {
+    const granted = results.flatMap((fn) => fn.grantedSubSys ?? []);
+    formData.dataSubSys = granted[0] ?? dataSubSysOptions.value[0]?.value ?? '';
+
+    if (formData.dataSubSys) {
+      await loadDataPermissions();
+    }
+  }
 };
 
 const refreshAll = async () => {
@@ -1454,6 +1514,20 @@ const handleRoleChange = async () => {
 </script>
 
 <style lang="scss" scoped>
+// 頁簽內容與頁簽列之間留白。兩個頁簽的起始元素不同
+// （按鈕頁簽是 form-pair，資料頁簽是提示或功能區塊），
+// 掛在個別元素上會漏，直接對 tab-pane 設定比較不會有遺漏。
+:deep(.tab-pane) {
+  padding-top: 1.5rem;
+
+  // 上方選單與下方表格之間留白。兩個頁簽下方的東西不一樣
+  // （按鈕頁簽是 DisplayTable，資料頁簽是原生 table 或提示訊息），
+  // 所以間距掛在雙方共有的 form-pair 上，兩邊才會一致。
+  > .form-pair {
+    margin-bottom: 1.5rem;
+  }
+}
+
 .table tr td .btn {
   margin: 0;
   width: fit-content;
