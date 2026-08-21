@@ -83,10 +83,12 @@ INSERT INTO NHI_ADMIN.IAMCO_FUN_BTN (AP_ID, FUN_ID, BTN_ID, BTN_NAME, SORT_ORDER
 SELECT 'MED3', f.FUN_ID, b.bid, b.bnm, b.so, SYSDATE, 'SA', SYSDATE, 'SA'
 FROM NHI_ADMIN.IAMCO_FUN f
 CROSS JOIN (
-  SELECT 'QUERY'  bid, '查詢' bnm, 1 so FROM dual UNION ALL
-  SELECT 'INSERT',     '新增',     2    FROM dual UNION ALL
-  SELECT 'UPDATE',     '修改',     3    FROM dual UNION ALL
-  SELECT 'DELETE',     '刪除',     4    FROM dual
+  -- 按鈕代號沿用專案慣例：public/ExcelSample/1020_程式對應按鈕匯入.csv
+  -- 的範例列是 "IAM,IAMNC0101S01,Add,新增,1"，即 PascalCase 英文動詞
+  SELECT 'Query'  bid, '查詢' bnm, 1 so FROM dual UNION ALL
+  SELECT 'Add',        '新增',     2    FROM dual UNION ALL
+  SELECT 'Edit',       '修改',     3    FROM dual UNION ALL
+  SELECT 'Delete',     '刪除',     4    FROM dual
 ) b
 WHERE f.FUN_ID <> 'IAMNC0000000';
 

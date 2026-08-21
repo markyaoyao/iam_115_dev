@@ -68,21 +68,26 @@ namespace Med3Core.IAMNC.Business.EF.Service
                         var defaultRolesTask = _commonService.GetDefaultRoles(systemId);
                         var rolesTask = _commonService.GetRoleList(systemId);
                         var firstFoldersTask = GetFirstFolders(systemId);
+                        // 角色清單取自 IAMCO_ROLE，與 IAMNC1030S01 維護的是同一張表；
+                        // 權限表的角色鍵就是它的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID
+                        var permissionRolesTask = _repository.GetPermissionRoles(systemId, null);
 
                         // 使用對象註記
                         var cboTargetUserMarkTask = _commonService.GetPxxtCode("IAM", "005");
 
-                        await Task.WhenAll(systemListTask, roleKindsTask, defaultRolesTask, firstFoldersTask, rolesTask);
+                        await Task.WhenAll(systemListTask, roleKindsTask, defaultRolesTask, firstFoldersTask, rolesTask, permissionRolesTask);
 
                         var systemList = await systemListTask;
                         var roleKindList = await roleKindsTask;
                         var defaultRolesList = await defaultRolesTask;
                         var firstFolderList = await firstFoldersTask;
                         var roleList = await rolesTask;
+                        var permissionRoleList = (await permissionRolesTask).ToList();
 
                         var result = new IAMNC1031InitDataDto()
                         {
                             SystemList = systemList,
+                            PermissionRoleList = permissionRoleList,
                             RoleKindList = roleKindList,
                             DefaultRoleList = defaultRolesList,
                             FirstFolderList = firstFolderList,

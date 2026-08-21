@@ -1,6 +1,7 @@
 using Med3Core.IAMNC.Business.Models.Dtos.IAMNC1031;
 using Med3Core.IAMNC.Business.Queries.IAMNC1031;
 using Med3Core.IAMNC.Domain.Entity;
+using Med3Core.IAMNC.Business.Models.Dtos;
 
 namespace Med3Core.IAMNC.Repository.Interfaces
 {
@@ -62,6 +63,8 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         #endregion
 
         #region 新-Import Functions(含按鈕權限)
+        Task<IEnumerable<RolePermissionOptionDto>> GetPermissionRoles(string apId, string? roleType);
+
         Task<IEnumerable<string>> GetFunctionsBusCode(string systemCode);
         Task<IEnumerable<FunctionEntityDto>> GetFunctionsByPermissions(GetFunctionsQuery query, string branchCode);
         Task<IEnumerable<FunctionsPermissionsDto>> GetSelectedFunctionsByPermissions(GetFunctionsQuery query);

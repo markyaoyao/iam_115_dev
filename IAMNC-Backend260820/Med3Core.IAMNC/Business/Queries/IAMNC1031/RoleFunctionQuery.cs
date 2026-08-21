@@ -33,6 +33,16 @@
         /// 角色代碼
         /// </summary>
         public string RoleId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 角色類型 (1-系統預設角色、2-自訂單位角色)
+        /// </summary>
+        public string RoleType { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 組織單位。角色的識別鍵是 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID
+        /// </summary>
+        public string OuId { get; set; } = string.Empty;
         /// <summary>
         /// 已選程式功能清單 (格式: FUN_ID_TARGET_USER_MARK)
         /// </summary>

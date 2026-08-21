@@ -9,6 +9,7 @@ using NLog;
 using Oracle.ManagedDataAccess.Client;
 using System.Diagnostics;
 using System.Text;
+using Med3Core.IAMNC.Business.Models.Dtos;
 
 namespace Med3Core.IAMNC.Repository
 {
@@ -196,6 +197,63 @@ namespace Med3Core.IAMNC.Repository
 
         #region 新-Function Management(含按鈕權限)
 
+        /// <summary>
+        /// 取得可設定權限的角色清單（IAMCO_ROLE）
+        /// </summary>
+        /// <remarks>
+        /// 1031 的三張權限表都以 IAMCO_ROLE 的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID 為角色鍵，
+        /// 因此角色清單必須取自 IAMCO_ROLE（1030S01 維護的同一張表），
+        /// 而不是共用的 GetRoles（那支讀舊的 IAMNO_ROLE，只有兩段鍵、無法表達單位自訂角色）。
+        /// 共用方法被 2010/2020/3010 等模組使用，不予更動。
+        /// </remarks>
+        public async Task<IEnumerable<RolePermissionOptionDto>> GetPermissionRoles(string apId, string? roleType)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetPermissionRoles");
+            using (ScopeContext.PushProperty("GetPermissionRoles", "取得可設定權限的角色清單"))
+            {
+                try
+                {
+                    var sqlBuilder = new StringBuilder();
+                    sqlBuilder.AppendLine("SELECT AP_ID       AS ApId");
+                    sqlBuilder.AppendLine("     , ROLE_TYPE   AS RoleType");
+                    sqlBuilder.AppendLine("     , OU_ID       AS OuId");
+                    sqlBuilder.AppendLine("     , ROLE_ID     AS RoleId");
+                    sqlBuilder.AppendLine("     , ROLE_NAME   AS RoleName");
+                    sqlBuilder.AppendLine("     , ROLE_DESC   AS RoleDesc");
+                    sqlBuilder.AppendLine("     , BRANCH_CODE AS BranchCode");
+                    sqlBuilder.AppendLine("  FROM IAMCO_ROLE");
+                    sqlBuilder.AppendLine(" WHERE AP_ID = :apId");
+
+                    if (!string.IsNullOrEmpty(roleType))
+                    {
+                        sqlBuilder.AppendLine("   AND ROLE_TYPE = :roleType");
+                    }
+
+                    sqlBuilder.AppendLine(" ORDER BY ROLE_TYPE, OU_ID, ROLE_ID");
+
+                    var parameters = new List<OracleParameter>
+                    {
+                        new OracleParameter("apId", apId)
+                    };
+                    if (!string.IsNullOrEmpty(roleType))
+                    {
+                        parameters.Add(new OracleParameter("roleType", roleType));
+                    }
+
+                    var dictList = await _oracleTraceHelper.ExecuteReaderAsync(
+                        sqlBuilder.ToString(), parameters.ToArray(), _nLogger, "GetPermissionRoles");
+
+                    return dictList.Select(d => _entityHelper.Convert<RolePermissionOptionDto>(d)).ToList();
+                }
+                catch (Exception ex)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+                    _logger.LogError(ex, $"GetPermissionRoles 讀取失敗 Message:{ex}, Inner:{ex.InnerException}");
+                    throw;
+                }
+            }
+        }
+
         public async Task<IEnumerable<string>> GetFunctionsBusCode(string systemCode)
         {
             using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetFunctionsBusCode");
@@ -205,10 +263,11 @@ namespace Med3Core.IAMNC.Repository
                 {
                     var dict = await _oracleTraceHelper.ExecuteReaderAsync(
                     @"  SELECT 
-                            distinct BUS_CODE 
-                        FROM IAMNO_FUNCTION
-                        WHERE SYSTEM_CODE = :systemcode
-                        ORDER BY BUS_CODE ",
+                            distinct SUB_SYS AS BUS_CODE 
+                        FROM IAMCO_FUN
+                        WHERE AP_ID = :systemcode
+                          AND SUB_SYS IS NOT NULL
+                        ORDER BY SUB_SYS ",
 
                     new[]
                     {
@@ -243,31 +302,37 @@ namespace Med3Core.IAMNC.Repository
                     _logger.LogDebug("GetFunctionsByPermissions 開始執行，SystemId={SystemId}, BusCode={BusCode}, BranchCode={BranchCode}",
                         query.SystemId, query.BusCode, branchCode);
 
+                    // 按鈕定義來自 IAMCO_FUN_BTN（1020「程式對應按鈕匯入」維護的正規關聯表）。
+                    // 用 LISTAGG 併成 '|' 分隔字串，維持 Service 既有的 DTO 契約；
+                    // 因為代號與名稱來自同一批列，兩邊筆數必然一致，
+                    // 舊模型「CODE_CNAME 與 CODE_ENAME 筆數不一致就整筆略過」的失敗情境不再存在。
                     var sqlBuilder = new StringBuilder();
                     sqlBuilder.AppendLine("SELECT");
-                    sqlBuilder.AppendLine("    F.BUS_CODE AS BusCode,");
+                    sqlBuilder.AppendLine("    F.SUB_SYS AS BusCode,");
                     sqlBuilder.AppendLine("    F.FUN_ID AS FunId,");
                     sqlBuilder.AppendLine("    F.FUN_NAME AS FunName,");
-                    sqlBuilder.AppendLine("    IC.CODE_CNAME AS PermissionsId,");
-                    sqlBuilder.AppendLine("    IC.CODE_ENAME AS PermissionsName");
-                    sqlBuilder.AppendLine("FROM IAMNO_FUNCTION F");
-                    sqlBuilder.AppendLine("LEFT JOIN ICMCO_CODE IC");
-                    sqlBuilder.AppendLine("    ON IC.SUB_SYS = 'IPM'");
-                    sqlBuilder.AppendLine("    AND IC.DATA_TYPE = '990'");
-                    sqlBuilder.AppendLine("    AND F.FUN_ID = IC.CODE");
-                    sqlBuilder.AppendLine("WHERE F.SYSTEM_CODE = :systemId");
+                    sqlBuilder.AppendLine("    (SELECT LISTAGG(B.BTN_ID, '|') WITHIN GROUP (ORDER BY B.SORT_ORDER, B.BTN_ID)");
+                    sqlBuilder.AppendLine("       FROM IAMCO_FUN_BTN B");
+                    sqlBuilder.AppendLine("      WHERE B.AP_ID = F.AP_ID AND B.FUN_ID = F.FUN_ID) AS PermissionsId,");
+                    sqlBuilder.AppendLine("    (SELECT LISTAGG(B.BTN_NAME, '|') WITHIN GROUP (ORDER BY B.SORT_ORDER, B.BTN_ID)");
+                    sqlBuilder.AppendLine("       FROM IAMCO_FUN_BTN B");
+                    sqlBuilder.AppendLine("      WHERE B.AP_ID = F.AP_ID AND B.FUN_ID = F.FUN_ID) AS PermissionsName");
+                    sqlBuilder.AppendLine("FROM IAMCO_FUN F");
+                    sqlBuilder.AppendLine("WHERE F.AP_ID = :apId");
                     sqlBuilder.AppendLine("  AND F.PARENT_FUN_ID <> 'ROOT'");
 
-                    // 根據 BusCode 篩選
+                    // 根據子系統代號篩選
                     if (!string.IsNullOrEmpty(query.BusCode))
                     {
-                        sqlBuilder.AppendLine("  AND F.BUS_CODE = :busCode");
+                        sqlBuilder.AppendLine("  AND F.SUB_SYS = :busCode");
                     }
 
-                    // 分區權限過濾
+                    // 分區權限過濾：IAMCO_FUN 以 USED_BY 標示使用對象
+                    //   空值=全署同仁、H=署本部同仁、B=分區業務組同仁（見 doc/IAMCO_FUN.xlsx）
+                    // 用 NVL 包住，否則 USED_BY 為 NULL 時條件結果是 NULL、整列會被靜默濾掉
                     if (!string.IsNullOrEmpty(branchCode) && branchCode != "0")
                     {
-                        sqlBuilder.AppendLine("  AND F.TARGET_USER_MARK <> 'H'");
+                        sqlBuilder.AppendLine("  AND NVL(F.USED_BY, ' ') <> 'H'");
                     }
 
                     sqlBuilder.AppendLine("ORDER BY F.PARENT_FUN_ID, F.FUN_ID");
@@ -275,7 +340,7 @@ namespace Med3Core.IAMNC.Repository
                     // 建立參數集合
                     var parameters = new List<OracleParameter>
                     {
-                        new OracleParameter("systemId", query.SystemId)
+                        new OracleParameter("apId", query.SystemId)
                     };
 
                     if (!string.IsNullOrEmpty(query.BusCode))
@@ -319,35 +384,43 @@ namespace Med3Core.IAMNC.Repository
             {
                 try
                 {
+                    // 角色的識別鍵是 IAMCO_ROLE 的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID，
+                    // 三張權限表（IAMCO_ROLE_FUN / _BTN / _DATA）的主鍵前四欄都是它，
+                    // 四欄缺一就會跨到別的組室的同名角色。
                     var sqlBuilder = new StringBuilder();
                     sqlBuilder.AppendLine("SELECT");
-                    sqlBuilder.AppendLine("    B.BUS_CODE AS BusCode,");
+                    sqlBuilder.AppendLine("    B.SUB_SYS AS BusCode,");
                     sqlBuilder.AppendLine("    A.FUN_ID AS FunId,");
                     sqlBuilder.AppendLine("    C.BTN_ID AS BtnId,");
                     sqlBuilder.AppendLine("    B.FUN_NAME AS FunName,");
-                    sqlBuilder.AppendLine("    B.FUN_DESC,");
-                    sqlBuilder.AppendLine("    B.SENSITIVE_FUN_FLAG");
-                    sqlBuilder.AppendLine("FROM IAMNO_REL_ROLE_FUN A");
-                    sqlBuilder.AppendLine("LEFT JOIN IAMNO_FUNCTION B");
-                    sqlBuilder.AppendLine("    ON A.SYSTEM_CODE = B.SYSTEM_CODE");
+                    sqlBuilder.AppendLine("    B.FUN_DESC");
+                    sqlBuilder.AppendLine("FROM IAMCO_ROLE_FUN A");
+                    sqlBuilder.AppendLine("LEFT JOIN IAMCO_FUN B");
+                    sqlBuilder.AppendLine("    ON A.AP_ID = B.AP_ID");
                     sqlBuilder.AppendLine("    AND A.FUN_ID = B.FUN_ID");
-                    sqlBuilder.AppendLine("LEFT JOIN IAMNO_REL_FUN_BTN C");
-                    sqlBuilder.AppendLine("    ON A.SYSTEM_CODE = C.SYSTEM_CODE");
+                    sqlBuilder.AppendLine("LEFT JOIN IAMCO_ROLE_FUN_BTN C");
+                    sqlBuilder.AppendLine("    ON A.AP_ID = C.AP_ID");
+                    sqlBuilder.AppendLine("    AND A.ROLE_TYPE = C.ROLE_TYPE");
+                    sqlBuilder.AppendLine("    AND A.OU_ID = C.OU_ID");
                     sqlBuilder.AppendLine("    AND A.ROLE_ID = C.ROLE_ID");
                     sqlBuilder.AppendLine("    AND A.FUN_ID = C.FUN_ID");
-                    sqlBuilder.AppendLine("WHERE A.SYSTEM_CODE = :systemId");
+                    sqlBuilder.AppendLine("WHERE A.AP_ID = :apId");
+                    sqlBuilder.AppendLine("  AND A.ROLE_TYPE = :roleType");
+                    sqlBuilder.AppendLine("  AND A.OU_ID = :ouId");
                     sqlBuilder.AppendLine("  AND A.ROLE_ID = :roleId");
 
                     if (!string.IsNullOrEmpty(query.BusCode))
                     {
-                        sqlBuilder.AppendLine("  AND B.BUS_CODE = :busCode");
+                        sqlBuilder.AppendLine("  AND B.SUB_SYS = :busCode");
                     }
 
                     sqlBuilder.AppendLine("ORDER BY A.FUN_ID");
 
                     var parameters = new List<OracleParameter>
             {
-                new OracleParameter("systemId", query.SystemId),
+                new OracleParameter("apId", query.SystemId),
+                new OracleParameter("roleType", query.RoleType),
+                new OracleParameter("ouId", query.OuId),
                 new OracleParameter("roleId", query.RoleId)
             };
 
@@ -429,15 +502,21 @@ namespace Med3Core.IAMNC.Repository
                                         sqlBuilder.AppendLine("FROM IAMNO_FUNCTION F");
                                         sqlBuilder.AppendLine("WHERE F.SYSTEM_CODE = :systemCode");
                     */
+                   // 按鈕定義改由 IAMCO_FUN_BTN 取得（正規關聯表），
+                   // 不再使用舊模型塞在 IAMNO_FUNCTION.CODE_CNAME 的 '|' 分隔字串。
                    var sqlBuilder = new StringBuilder();
                     sqlBuilder.AppendLine("SELECT");
-                    sqlBuilder.AppendLine("    F.BUS_CODE AS BusCode,");
+                    sqlBuilder.AppendLine("    F.SUB_SYS AS BusCode,");
                     sqlBuilder.AppendLine("    F.FUN_ID AS FunId,");
                     sqlBuilder.AppendLine("    F.FUN_NAME AS FunName,");
-                    sqlBuilder.AppendLine("    F.CODE_CNAME AS PermissionsId,");
-                    sqlBuilder.AppendLine("    F.CODE_ENAME AS PermissionsName");
-                    sqlBuilder.AppendLine("FROM IAMNO_FUNCTION F");
-                    sqlBuilder.AppendLine("WHERE F.SYSTEM_CODE = :systemCode");
+                    sqlBuilder.AppendLine("    (SELECT LISTAGG(B.BTN_ID, '|') WITHIN GROUP (ORDER BY B.SORT_ORDER, B.BTN_ID)");
+                    sqlBuilder.AppendLine("       FROM IAMCO_FUN_BTN B");
+                    sqlBuilder.AppendLine("      WHERE B.AP_ID = F.AP_ID AND B.FUN_ID = F.FUN_ID) AS PermissionsId,");
+                    sqlBuilder.AppendLine("    (SELECT LISTAGG(B.BTN_NAME, '|') WITHIN GROUP (ORDER BY B.SORT_ORDER, B.BTN_ID)");
+                    sqlBuilder.AppendLine("       FROM IAMCO_FUN_BTN B");
+                    sqlBuilder.AppendLine("      WHERE B.AP_ID = F.AP_ID AND B.FUN_ID = F.FUN_ID) AS PermissionsName");
+                    sqlBuilder.AppendLine("FROM IAMCO_FUN F");
+                    sqlBuilder.AppendLine("WHERE F.AP_ID = :systemCode");
                     sqlBuilder.AppendLine("  AND F.PARENT_FUN_ID <> 'ROOT'");
 
                     // 建立 IN 子句參數列表
@@ -571,8 +650,8 @@ namespace Med3Core.IAMNC.Repository
                     return await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
                     {
                         // 刪除現有功能
-                        var deleteFunResult = await DeleteRoleFunctions(conn, tran, query.SystemId, query.RoleId);
-                        var deleteBtnResult = await DeleteRoleFunctionsButton(conn, tran, query.SystemId, query.RoleId);
+                        var deleteFunResult = await DeleteRoleFunctionsByPermissions(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId);
+                        var deleteBtnResult = await DeleteRoleFunctionsButton(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId);
 
                         _logger.LogInformation("刪除現有功能，影響行數={RowCount}", deleteFunResult);
                         _logger.LogInformation("刪除現有功能按鈕，影響行數={RowCount}", deleteBtnResult);
@@ -580,11 +659,11 @@ namespace Med3Core.IAMNC.Repository
                         // 新增選定功能（如果有的話）
                         if (query.SelectedFunctionByPermissions != null && query.SelectedFunctionByPermissions.Count > 0)
                         {
-                            var insertCount = await InsertRoleFunctionsByPermissions(conn, tran, query.SystemId, query.RoleId,
+                            var insertCount = await InsertRoleFunctionsByPermissions(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
                                 query.SelectedFunctionByPermissions, LoginUserId);
                             _logger.LogInformation("新增選定功能，成功新增={Count}筆", insertCount);
 
-                            var insertbtnCount = await InsertRoleFunctionsButtonByPermissions(conn, tran, query.SystemId, query.RoleId,
+                            var insertbtnCount = await InsertRoleFunctionsButtonByPermissions(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
                                  query.SelectedFunctionByPermissions, LoginUserId);
                             _logger.LogInformation("新增選定功能權限，成功新增={Count}筆", insertbtnCount);
                         }
@@ -603,21 +682,68 @@ namespace Med3Core.IAMNC.Repository
             }
         }
 
+        /// <summary>
+        /// 刪除角色已授權的功能（IAMCO_ROLE_FUN）
+        /// </summary>
+        /// <remarks>
+        /// 與舊的 DeleteRoleFunctions 並存：那支是舊 IAMNO_REL_ROLE_FUN 模型、
+        /// 只用兩段鍵 (SYSTEM_CODE, ROLE_ID)，無法表達單位自訂角色。
+        /// 這支用 IAMCO_ROLE 的四段主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID。
+        /// </remarks>
+        private async Task<int> DeleteRoleFunctionsByPermissions(OracleConnection connection, OracleTransaction transaction,
+            string apId, string roleType, string ouId, string roleId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-DeleteRoleFunctionsByPermissions");
+            using (ScopeContext.PushProperty("DeleteRoleFunctionsByPermissions", "刪除角色功能對照"))
+            {
+                try
+                {
+                    var sql = @"DELETE FROM IAMCO_ROLE_FUN
+                                 WHERE AP_ID = :apId
+                                   AND ROLE_TYPE = :roleType
+                                   AND OU_ID = :ouId
+                                   AND ROLE_ID = :roleId ";
+
+                    var parameters = new
+                    {
+                        apId = apId,
+                        roleType = roleType,
+                        ouId = ouId,
+                        roleId = roleId
+                    };
+
+                    return await connection.ExecuteAsync(sql, parameters, transaction);
+                }
+                catch (Exception ex)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                    _logger.LogError(ex, "DeleteRoleFunctionsByPermissions 刪除失敗 Message:{Message}, Inner:{Inner}",
+                        ex.Message, ex.InnerException);
+                    throw;
+                }
+            }
+        }
+
         private async Task<int> DeleteRoleFunctionsButton(OracleConnection connection, OracleTransaction transaction,
-            string systemId, string roleId)
+            string apId, string roleType, string ouId, string roleId)
         {
             using var activity = OracleDBActivitySource.StartActivity("OracleDB-DeleteRoleFunctions");
             using (ScopeContext.PushProperty("DeleteRoleFunctions", "刪除角色功能對照"))
             {
                 try
                 {
-                    var sql = @"DELETE FROM IAMNO_REL_FUN_BTN
-                                WHERE SYSTEM_CODE = :SystemId
-                                    AND ROLE_ID = :roleId ";
+                    // 角色識別鍵四欄缺一不可，否則會刪到其他組室的同名角色
+                    var sql = @"DELETE FROM IAMCO_ROLE_FUN_BTN
+                                 WHERE AP_ID = :apId
+                                   AND ROLE_TYPE = :roleType
+                                   AND OU_ID = :ouId
+                                   AND ROLE_ID = :roleId ";
 
                     var parameters = new
                     {
-                        systemId = systemId,
+                        apId = apId,
+                        roleType = roleType,
+                        ouId = ouId,
                         roleId = roleId
                     };
 
@@ -635,17 +761,20 @@ namespace Med3Core.IAMNC.Repository
         }
 
         private async Task<int> InsertRoleFunctionsByPermissions(OracleConnection connection, OracleTransaction transaction,
-            string systemId, string roleId, List<FunctionByPermissions> selectedFunctions, string loginUserId)
+            string apId, string roleType, string ouId, string roleId,
+            List<FunctionByPermissions> selectedFunctions, string loginUserId)
         {
             using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertRoleFunctions");
             using (ScopeContext.PushProperty("InsertRoleFunctions", "新增角色功能對照"))
             {
                 try
                 {
-                    var sql = @"INSERT INTO IAMNO_REL_ROLE_FUN
-                                ( SYSTEM_CODE, ROLE_ID, FUN_ID, TXT_USER_ID, TXT_DATE )
+                    var sql = @"INSERT INTO IAMCO_ROLE_FUN
+                                ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID,
+                                  CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
                                 VALUES
-                                ( :SystemId, :roleId, :functionId, :loginUserId, SYSDATE )";
+                                ( :apId, :roleType, :ouId, :roleId, :functionId,
+                                  SYSDATE, :loginUserId, SYSDATE, :loginUserId )";
 
                     var insertCount = 0;
                     foreach (var selectedFunction in selectedFunctions)
@@ -656,7 +785,9 @@ namespace Med3Core.IAMNC.Repository
 
                         var parameters = new
                         {
-                            systemId = systemId,
+                            apId = apId,
+                            roleType = roleType,
+                            ouId = ouId,
                             roleId = roleId,
                             functionId = functionId,
                             loginUserId = loginUserId
@@ -682,7 +813,9 @@ namespace Med3Core.IAMNC.Repository
         private async Task<int> InsertRoleFunctionsButtonByPermissions(
             OracleConnection connection,
             OracleTransaction transaction,
-            string systemId,
+            string apId,
+            string roleType,
+            string ouId,
             string roleId,
             List<FunctionByPermissions> selectedFunctions,
             string loginUserId)
@@ -693,10 +826,12 @@ namespace Med3Core.IAMNC.Repository
                 try
                 {
                     var sql = @"
-                        INSERT INTO IAMNO_REL_FUN_BTN
-                            ( SYSTEM_CODE, ROLE_ID, FUN_ID, BTN_ID, TXT_USER_ID, TXT_DATE )
+                        INSERT INTO IAMCO_ROLE_FUN_BTN
+                            ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, BTN_ID,
+                              CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
                         VALUES
-                            ( :systemId, :roleId, :funId, :btnId, :loginUserId, SYSDATE )
+                            ( :apId, :roleType, :ouId, :roleId, :funId, :btnId,
+                              SYSDATE, :loginUserId, SYSDATE, :loginUserId )
                          ";
 
 
@@ -711,7 +846,9 @@ namespace Med3Core.IAMNC.Repository
                         {
                             var parameters = new
                             {
-                                systemId = systemId,
+                                apId = apId,
+                                roleType = roleType,
+                                ouId = ouId,
                                 roleId = roleId,
                                 funId = functionId,
                                 btnId = SelectedPermissions,

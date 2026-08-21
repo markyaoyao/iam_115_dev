@@ -35,14 +35,6 @@
                   name="roleType"
                   @change="handleRoleTypeChange"
                 />
-                <label class="pair-label" for="inputRoleKindId"> 角色種類 </label>
-                <BaseSelect
-                  v-model="formData.roleKindId"
-                  :disabled="formData.roleType == '1'"
-                  :options="roleKindOptions"
-                  :class="{ 'is-invalid': validationErrors.roleKindId }"
-                  @change="handleRoleKindChange"
-                />
               </div>
             </div>
           </BaseCol>
@@ -58,9 +50,9 @@
                 </label>
                 <div class="inline-flex-group gap-2">
                   <BaseSelect
-                    v-model="formData.roleId"
+                    v-model="formData.roleKey"
                     :options="rolesOptions"
-                    @change="handleRoleChange"
+                    @change="handleRoleSelect"
                   />
                   <BFormInput id="inputRoleId" v-model="formData.roleId" />
                   <BButton variant="outline-success" @click="handleRoleChange"> 尋找 </BButton>
@@ -246,7 +238,6 @@ const isLoading = ref(false);
 
 // 其他狀態變數
 const systemOptions = ref([]);
-const roleKindOptions = ref([]);
 const rolesOptions = ref([]);
 const firstFolderOptions = ref([]);
 const busCodeOptions = ref([]); // ✅ 新增
@@ -266,8 +257,9 @@ const initPulse = ref(0); // 用於觸發子組件初始化
 const defaultFormData = {
   systemId: 'MED3', // 預設為 'MED3'
   roleType: '1', // 角色類別：1=系統預設角色、2=自訂角色（對應 ROLE_TYPE）
-  roleKindId: '全部類別', // 角色種類：對應 ROLE_KIND，預設為「全部類別」
   roleId: '',
+  roleKey: '', // 角色下拉的複合鍵 ROLE_TYPE|OU_ID|ROLE_ID
+  ouId: '', // 組織單位，與 roleType 共同構成角色鍵
   busCode: '', // 子系統代號，選完角色後才帶入
   firstFolderId: '' // 首層目錄預設為空
 };
@@ -282,7 +274,6 @@ const roleTypeOptions = [
 // 表單驗證狀態
 const validationErrors = reactive({
   systemId: false,
-  roleKindId: false,
   roleId: false
 });
 
@@ -379,9 +370,6 @@ const validateField = (fieldName) => {
     case 'systemId':
       validationErrors.systemId = !formData.systemId || formData.systemId.trim() === '';
       break;
-    case 'roleKindId':
-      validationErrors.roleKindId = !formData.roleKindId || formData.roleKindId.trim() === '';
-      break;
     case 'roleId':
       validationErrors.roleId = !formData.roleId || formData.roleId.trim() === '';
       break;
@@ -391,16 +379,14 @@ const validateField = (fieldName) => {
 // 驗證整個表單
 const validateForm = () => {
   validateField('systemId');
-  validateField('roleKindId');
   validateField('roleId');
 
-  return !validationErrors.systemId && !validationErrors.roleKindId && !validationErrors.roleId;
+  return !validationErrors.systemId && !validationErrors.roleId;
 };
 
 // 清除驗證錯誤
 const clearValidationErrors = () => {
   validationErrors.systemId = false;
-  validationErrors.roleKindId = false;
   validationErrors.roleId = false;
 };
 
@@ -538,39 +524,22 @@ const initializeData = async () => {
           systemStore.setSystemOptions(systemOptions.value);
         }
 
-        // 處理角色種類清單（ROLE_KIND）- 使用獨立函數
-        roleKindOptions.value = handleRoleKindListData(data.roleKindList);
-        systemStore.setRoleKindOptions(roleKindOptions.value);
-        if (data.roleKindList && Array.isArray(data.roleKindList)) {
-          loadResults.push(`角色種類: ${data.roleKindList.length} 筆 (含全部類別)`);
-        }
+        // 角色清單取自 permissionRoleList（後端讀 IAMCO_ROLE，與 IAMNC1030S01 同一張表）。
+        // 每筆都含完整的四段鍵 apId / roleType / ouId / roleId。
+        // 舊的 roleList / defaultRoleList / roleKindList 讀的是 IAMNO_ROLE，
+        // 該表在此資料模型下已不使用，故不再取用。
+        allRoleList.value = (data.permissionRoleList ?? []).map((r) => ({
+          ...r,
+          value: r.roleId,
+          label: `${r.roleId} - ${r.roleName}`
+        }));
+        loadResults.push(`角色清單: ${allRoleList.value.length} 筆`);
 
-        // 處理角色清單 - 使用獨立函數，儲存完整資料並生成選項
-        const roleResult = handleRoleListData(data.roleList);
-        allRoleList.value = roleResult.fullDataList; // 儲存完整資料供本地篩選
-        rolesOptions.value = roleResult.selectOptions; // 綁定到下拉選單
-        if (roleResult.fullDataList.length > 0) {
-          loadResults.push(`角色清單: ${roleResult.fullDataList.length} 筆`);
+        systemStore.setAllRoles(
+          allRoleList.value.map((r) => ({ code: r.roleId, name: r.roleName }))
+        );
 
-          // 將全角色清單存入 systemStore 供匯入頁面使用
-          const allRoles = roleResult.fullDataList.map((item) => ({
-            code: item.value,
-            name: item.label
-          }));
-          systemStore.setAllRoles(allRoles);
-        }
-
-        // 預設角色（ROLE_TYPE=1）存入 store，供角色類別切換與其他頁面使用
-        if (data.defaultRoleList) {
-          systemStore.setDefaultRoles(
-            data.defaultRoleList.map((item) => ({
-              value: item.value,
-              label: `${item.value} - ${item.label}`
-            }))
-          );
-        }
-
-        // 依目前的角色類別決定角色下拉要吃哪一份清單
+        // 依目前的角色類別（ROLE_TYPE）決定角色下拉內容
         applyRoleTypeToRoleOptions();
 
         // 處理第一層目錄清單 - 使用獨立函數
@@ -1033,10 +1002,14 @@ const onPermissionToggle = (item) => {
 
 /* ================== 取得 DB 已選（funId + btnId，btnId=="" 代表 function 被選） ================== */
 const selectPermissionsQuery = async () => {
+  // 角色的識別鍵是 IAMCO_ROLE 的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID，
+  // 四欄都要帶，否則會跨到其他組室的同名角色
   const payload = {
     SystemId: formData.systemId,
     BusCode: formData.busCode,
     RoleId: formData.roleId,
+    RoleType: formData.roleType,
+    OuId: formData.ouId,
     PageIndex: pageIndex.value,
     PageSize: pageSize.value
   };
@@ -1076,10 +1049,14 @@ const selectPermissionsQuery = async () => {
 /* ================== 取得功能清單（含 permissionsList），並套用 DB 已選 + cache（跨分頁） ================== */
 
 const functionsQuery = async () => {
+  // 角色的識別鍵是 IAMCO_ROLE 的主鍵 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID，
+  // 四欄都要帶，否則會跨到其他組室的同名角色
   const payload = {
     SystemId: formData.systemId,
     BusCode: formData.busCode,
     RoleId: formData.roleId,
+    RoleType: formData.roleType,
+    OuId: formData.ouId,
     PageIndex: pageIndex.value,
     PageSize: pageSize.value
   };
@@ -1264,21 +1241,37 @@ const handleBusCodeChange = async () => {
 //   1 = 系統預設角色 → defaultRoles，此時「角色種類」停用
 //   2 = 自訂角色     → allRoles，可再用「角色種類」(ROLE_KIND) 細分
 // 行為比照 IAMNC1031S03 的 onRadioRoleTypeChange
+// 角色的複合鍵（ROLE_TYPE|OU_ID|ROLE_ID），供下拉的 value 使用
+const makeRoleKey = (r) => `${r.roleType}|${r.ouId}|${r.roleId}`;
+
+// 由下拉選取角色：把複合鍵拆回三個欄位後，再走既有的 handleRoleChange
+const handleRoleSelect = async () => {
+  const [roleType, ouId, roleId] = (formData.roleKey || '').split('|');
+  formData.roleType = roleType || formData.roleType;
+  formData.ouId = ouId || '';
+  formData.roleId = roleId || '';
+  await handleRoleChange();
+};
+
 const applyRoleTypeToRoleOptions = () => {
-  if (formData.roleType === '1') {
-    rolesOptions.value = [{ value: '', label: '' }, ...(systemStore.defaultRoles ?? [])];
-    formData.roleKindId = '全部類別';
-    if (!systemStore.defaultRoles || systemStore.defaultRoles.length === 0) {
-      alertStore.show('查無系統預設角色', 'warning', { blockInteraction: false });
-    }
-  } else {
-    // 自訂角色：交給 handleRoleKindChange 依角色種類篩 allRoleList
-    handleRoleKindChange();
-    if (allRoleList.value.length === 0) {
-      alertStore.show('該系統無自訂角色，請建立角色後再使用', 'warning', {
-        blockInteraction: false
-      });
-    }
+  const matched = allRoleList.value.filter((r) => r.roleType === formData.roleType);
+
+  // 選項的 value 必須是完整的角色鍵：自訂角色同一個 ROLE_ID 會存在於多個組室，
+  // 只用 roleId 當 value 會讓兩個選項撞值、選了也分不出是哪一個組室的角色。
+  rolesOptions.value = [
+    { value: '', label: '' },
+    ...matched.map((r) => ({
+      value: makeRoleKey(r),
+      label: formData.roleType === '2' ? `${r.roleId} - ${r.roleName} (${r.ouId})` : r.label
+    }))
+  ];
+
+  if (matched.length === 0) {
+    alertStore.show(
+      formData.roleType === '1' ? '查無系統預設角色' : '該系統無自訂角色，請建立角色後再使用',
+      'warning',
+      { blockInteraction: false }
+    );
   }
 };
 
@@ -1286,6 +1279,8 @@ const applyRoleTypeToRoleOptions = () => {
 const handleRoleTypeChange = () => {
   // 換了類別，原本選的角色與下方維護區都不再有效
   formData.roleId = '';
+  formData.roleKey = '';
+  formData.ouId = '';
   formData.busCode = '';
   busCodeOptions.value = [];
   displayedRecords.value = [];
@@ -1293,30 +1288,6 @@ const handleRoleTypeChange = () => {
   queryStatus.value = 'Init';
 
   applyRoleTypeToRoleOptions();
-};
-
-// 角色種類（ROLE_KIND）變更：以 allRoleList 在本地篩選角色下拉，不重打 API
-const handleRoleKindChange = () => {
-  const kind = formData.roleKindId;
-  const source =
-    !kind || kind === '全部類別'
-      ? allRoleList.value
-      : allRoleList.value.filter((r) => r.roleKindId === kind);
-
-  rolesOptions.value = [
-    { value: '', label: '' },
-    ...source.map((r) => ({ value: r.value, label: `${r.value} - ${r.label}` }))
-  ];
-
-  // 原本選的角色若不在新清單內，一併清空並收掉下方維護區
-  if (formData.roleId && !source.some((r) => r.value === formData.roleId)) {
-    formData.roleId = '';
-    formData.busCode = '';
-    busCodeOptions.value = [];
-    displayedRecords.value = [];
-    totalCount.value = 0;
-    queryStatus.value = 'Init';
-  }
 };
 
 let isHandlingRoleChange = false; // ✅ 防止重複呼叫
@@ -1334,6 +1305,8 @@ const handleRoleChange = async () => {
 
     // 未選角色就把下方清單清掉，避免殘留上一個角色的資料
     if (!formData.roleId) {
+      formData.roleKey = '';
+      formData.ouId = '';
       formData.busCode = '';
       busCodeOptions.value = [];
       displayedRecords.value = [];
@@ -1341,6 +1314,13 @@ const handleRoleChange = async () => {
       queryStatus.value = 'Init';
       return;
     }
+
+    // 帶出該角色的 OU_ID：角色鍵是 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID，
+    // 自訂角色同一個 ROLE_ID 可能存在於多個組室，OU_ID 不能漏
+    const picked = allRoleList.value.find(
+      (r) => r.roleId === formData.roleId && r.roleType === formData.roleType
+    );
+    formData.ouId = picked?.ouId ?? '';
 
     // 流程：選完角色 → 帶入子系統代號（預設第一個）→ 載入下方維護清單
     // 子系統代號的清單只跟系統有關（SELECT DISTINCT BUS_CODE FROM IAMNO_FUNCTION
