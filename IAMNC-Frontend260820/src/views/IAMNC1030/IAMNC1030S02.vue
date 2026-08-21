@@ -160,7 +160,12 @@ async function handleSelectItem(item) {
     }
 
     // 調用角色詳細資料 API
-    const response = await iamnc1030.getRoleDetail(apId, item.roleId);
+    const response = await iamnc1030.getRoleDetail(
+      apId,
+      item.roleId,
+      item.ouId,
+      item.roleType
+    );
 
     let detailPayload;
 

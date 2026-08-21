@@ -319,9 +319,10 @@ router.post(
   iamncController.importRoleOwners
 );
 
-// 4. 取得角色明細 - GET /iamncapi/iam/roles/{apId}/{roleId}
+// 4. 取得角色明細 - GET /iamncapi/iamnc1030n01/roles/{apId}/{roleId}/{ouId}/{roleType}
+//    角色識別鍵是 IAMCO_ROLE 的四欄主鍵，四段都要帶
 router.get(
-  "/iamnc1030n01/roles/:apId/:roleId",
+  "/iamnc1030n01/roles/:apId/:roleId/:ouId/:roleType",
   iamncController.getRoleDetail
 );
 

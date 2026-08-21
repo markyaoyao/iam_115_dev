@@ -77,8 +77,10 @@ namespace Med3Core.IAMNC.Business.EF.Service
 
                         // 取得組織單位清單
                         var organizationListTask = _commonService.GetOrganizationList(loginContext.BranchCode);
+                        // 使用者資訊（畫面查詢要用登入者的 OuId，比照 IAMNC1020）
+                        var userInfoTask = _commonService.GetUserInfo(loginContext.UserId, loginContext.BranchCode);
 
-                        await Task.WhenAll(systemListTask, branchCodeListTask);
+                        await Task.WhenAll(systemListTask, branchCodeListTask, organizationListTask, userInfoTask);
 
                         var systemList = await systemListTask;
                         var branchCodeList = await branchCodeListTask;
@@ -88,6 +90,7 @@ namespace Med3Core.IAMNC.Business.EF.Service
                             SystemList = systemList,
                             BranchCodeList = branchCodeList,
                             OrganizationList = await organizationListTask,
+                            UserInfo = await userInfoTask,
                         };
 
                         return ApiResponseVM<UserPermissionApply>.Ok("Success", result);

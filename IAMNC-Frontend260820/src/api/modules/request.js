@@ -338,8 +338,12 @@ export const iamnc1030 = {
   },
 
   // 5. 取得角色明細
-  getRoleDetail: async (systemId, roleId) => {
-    return await serverApi.Get(`${prefix}/iamnc1030n01/roles/${systemId}/${roleId}`);
+  // 角色的識別鍵是 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID 四欄（IAMCO_ROLE 主鍵），
+  // 後端路由為 {apId}/{roleId}/{ouId}/{roleType}，四段都要帶。
+  getRoleDetail: async (apId, roleId, ouId, roleType) => {
+    return await serverApi.Get(
+      `${prefix}/iamnc1030n01/roles/${apId}/${roleId}/${ouId}/${roleType}`
+    );
   },
 
   // 6. 新增角色

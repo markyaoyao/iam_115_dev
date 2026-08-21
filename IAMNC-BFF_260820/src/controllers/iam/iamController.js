@@ -2451,11 +2451,13 @@ iamncController.getRoleDetail = async (req, res) => {
     const validationError = validatePathParams(req.params, [
       "apId",
       "roleId",
+      "ouId",
+      "roleType",
     ]);
     if (validationError) return res.status(400).json(validationError);
 
     const path = buildPathWithParams(
-      "/iamnc1030n01/roles/{apId}/{roleId}",
+      "/iamnc1030n01/roles/{apId}/{roleId}/{ouId}/{roleType}",
       req.params
     );
     return doRequest("get", buildUrl(path), null, res, req);

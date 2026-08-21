@@ -8,9 +8,9 @@
         public required string ApId { get; set; }
 
         /// <summary>
-        /// 角色類型
+        /// 角色類型 (可選, QueryRoles 未給值時不加此條件)
         /// </summary>
-        public string RoleType { get; set; }
+        public string? RoleType { get; set; }
 
         /// <summary>
         /// 角色代號 (可選, 模糊查詢)
@@ -23,9 +23,9 @@
         public string? RoleName { get; set; }
 
         /// <summary>
-        /// 科別
+        /// 科別 (QueryRoles 不使用；GetRoleUsersMapping 需要，由該服務自行驗證)
         /// </summary>
-        public string OuId { get; set; }
+        public string? OuId { get; set; }
 
         /// <summary>
         /// 頁碼
