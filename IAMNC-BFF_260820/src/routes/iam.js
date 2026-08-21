@@ -345,6 +345,17 @@ router.get(
   iamncController.getRoleFunctionInitData
 );
 
+// 2. 資料功能權限（IAMCO_ROLE_FUN_DATA）
+//    與按鈕功能權限是不同的設定方式，畫面上分頁簽處理
+router.post(
+  "/iamnc1031n01/rolefunction/dataPermissions/query",
+  iamncController.getFunctionDataPermissions
+);
+router.post(
+  "/iamnc1031n01/rolefunction/dataPermissions/update",
+  iamncController.updateFunctionDataPermissions
+);
+
 // 3. 取得可選程式功能清單 - POST /iamncapi/iamnc1031n01/rolefunction/availablefunctions
 router.post(
   "/iamnc1031n01/rolefunction/availablefunctions",

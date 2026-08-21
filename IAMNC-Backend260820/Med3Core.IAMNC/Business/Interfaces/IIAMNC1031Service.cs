@@ -25,6 +25,10 @@ namespace Med3Core.IAMNC.Business.Interfaces
         /// <summary>
         /// 查詢角色已授權功能的按鈕權限狀態（含勾選狀態）
         /// </summary>
+        Task<ApiResponseVM<object>> GetFunctionDataPermissions(DataPermissionQuery query);
+
+        Task<ApiResponseVM<object>> UpdateFunctionDataPermissions(DataPermissionQuery query, string loginUserId);
+
         Task<ApiResponseVM<object>> QueryRoleAuthorizedFunctionsWithButtonState(GetFunctionsQuery query, string loginBranchCode);
     }
 }

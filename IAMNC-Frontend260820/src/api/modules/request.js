@@ -878,6 +878,23 @@ export const iamnc1031 = {
     );
   },
 
+  // 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+  // 需帶完整的四段角色鍵 systemId / roleType / ouId / roleId
+  getFunctionDataPermissions: async (query) => {
+    return await serverApi.Post(
+      `${prefix}/IAMNC1031N01/rolefunction/dataPermissions/query`,
+      query
+    );
+  },
+
+  // 更新某支功能的資料功能權限
+  updateFunctionDataPermissions: async (query) => {
+    return await serverApi.Post(
+      `${prefix}/IAMNC1031N01/rolefunction/dataPermissions/update`,
+      query
+    );
+  },
+
   // 驗證功能互斥性
   validateFunctionExclusive: async (validationData) => {
     return await serverApi.Post(

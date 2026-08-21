@@ -63,6 +63,13 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         #endregion
 
         #region 新-Import Functions(含按鈕權限)
+        Task<FunctionDataPermissionDto?> GetFunctionDataPermissions(
+            string apId, string roleType, string ouId, string roleId, string funId);
+
+        Task<bool> UpdateFunctionDataPermissions(
+            string apId, string roleType, string ouId, string roleId, string funId,
+            List<DataPermissionKeyDto> selected, string loginUserId);
+
         Task<IEnumerable<RolePermissionOptionDto>> GetPermissionRoles(string apId, string? roleType);
 
         Task<IEnumerable<string>> GetFunctionsBusCode(string systemCode);

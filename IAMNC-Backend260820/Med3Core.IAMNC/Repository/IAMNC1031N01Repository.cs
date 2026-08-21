@@ -198,6 +198,206 @@ namespace Med3Core.IAMNC.Repository
         #region 新-Function Management(含按鈕權限)
 
         /// <summary>
+        /// 資料來源白名單：來源資料表 -> 取 (SUB_SYS, DATA_TYPE, 名稱) 的固定查詢
+        /// </summary>
+        /// <remarks>
+        /// IAMCO_FUN.DATA_SOURCE 存的是一段 SQL 字串（規格書範例：
+        /// select SUB_SYS, DATA_TYPE, DATA_TYPE_NAME from ICMCO_CODETYPE），
+        /// 但該欄位由 IAMNC1020 畫面自由輸入，若直接拿去執行等同開放 SQL injection。
+        /// 因此這裡只從 DATA_SOURCE 認出「來源資料表名稱」，再對應到本檔寫死的查詢；
+        /// 認不出來的一律回空清單，不執行任何來自資料庫的字串。
+        ///
+        /// 要支援新的來源，在這個字典加一筆即可，不需要改動其他程式。
+        /// ICMCO_DLTEMPLATE_DEF（ICMNC0601 檔案下載範本定義）目前沒有欄位定義可依循，
+        /// 待規格確認後再加入。
+        /// </remarks>
+        private static readonly Dictionary<string, string> DataSourceWhitelist =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ICMCO_CODETYPE"] =
+                    @"SELECT SUB_SYS AS SubSys
+                           , DATA_TYPE AS DataType
+                           , DATA_TYPE_NAME AS DataTypeName
+                        FROM ICMCO_CODETYPE
+                       ORDER BY SUB_SYS, DATA_TYPE"
+            };
+
+        /// <summary>
+        /// 取得某支功能的資料功能權限設定（可選清單 + 該角色已授予的項目）
+        /// </summary>
+        public async Task<FunctionDataPermissionDto?> GetFunctionDataPermissions(
+            string apId, string roleType, string ouId, string roleId, string funId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetFunctionDataPermissions");
+            using (ScopeContext.PushProperty("GetFunctionDataPermissions", "取得資料功能權限"))
+            {
+                try
+                {
+                    // 1. 讀功能的資料控管設定（IAMCO_FUN）
+                    var funSql = @"SELECT FUN_ID, FUN_NAME, MGR_DATA, RENAME_SYS, RENAME_DATA, DATA_SOURCE
+                                     FROM IAMCO_FUN
+                                    WHERE AP_ID = :apId AND FUN_ID = :funId";
+                    var funRows = await _oracleTraceHelper.ExecuteReaderAsync(
+                        funSql,
+                        new[] { new OracleParameter("apId", apId), new OracleParameter("funId", funId) },
+                        _nLogger, "GetFunctionDataPermissions-Fun");
+
+                    if (funRows.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    var fun = funRows[0];
+                    var mgrData = fun["MGR_DATA"]?.ToString();
+
+                    var dto = new FunctionDataPermissionDto
+                    {
+                        FunId = fun["FUN_ID"]?.ToString() ?? funId,
+                        FunName = fun["FUN_NAME"]?.ToString() ?? string.Empty,
+                        RenameSys = string.IsNullOrWhiteSpace(fun["RENAME_SYS"]?.ToString())
+                            ? "系統別" : fun["RENAME_SYS"]!.ToString()!,
+                        RenameData = string.IsNullOrWhiteSpace(fun["RENAME_DATA"]?.ToString())
+                            ? "資料類別" : fun["RENAME_DATA"]!.ToString()!
+                    };
+
+                    // 只有 MGR_DATA='Y' 的功能才需要設定資料權限
+                    if (!string.Equals(mgrData, "Y", StringComparison.OrdinalIgnoreCase))
+                    {
+                        dto.DataSourceMessage = "此功能未標記為需要資料控管（IAMCO_FUN.MGR_DATA 不是 Y）";
+                        return dto;
+                    }
+
+                    // 2. 以白名單解析資料來源
+                    var dataSource = fun["DATA_SOURCE"]?.ToString() ?? string.Empty;
+                    var matched = DataSourceWhitelist.Keys
+                        .FirstOrDefault(t => dataSource.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0);
+
+                    if (matched == null)
+                    {
+                        _logger.LogWarning(
+                            "GetFunctionDataPermissions: DATA_SOURCE 不在白名單內，FunId={FunId}, DataSource={DataSource}",
+                            funId, dataSource);
+                        dto.DataSourceMessage = "此功能的資料來源尚未支援，請確認 IAMCO_FUN.DATA_SOURCE 設定";
+                        return dto;
+                    }
+
+                    dto.DataSourceResolved = true;
+
+                    // 3. 取可選清單
+                    var optionRows = await _oracleTraceHelper.ExecuteReaderAsync(
+                        DataSourceWhitelist[matched], null, _nLogger, "GetFunctionDataPermissions-Options");
+
+                    // 4. 取該角色已授予的組合（IAMCO_ROLE_FUN_DATA），四段角色鍵缺一不可
+                    var selSql = @"SELECT SUB_SYS, DATA_TYPE
+                                     FROM IAMCO_ROLE_FUN_DATA
+                                    WHERE AP_ID = :apId
+                                      AND ROLE_TYPE = :roleType
+                                      AND OU_ID = :ouId
+                                      AND ROLE_ID = :roleId
+                                      AND FUN_ID = :funId";
+                    var selRows = await _oracleTraceHelper.ExecuteReaderAsync(
+                        selSql,
+                        new[]
+                        {
+                            new OracleParameter("apId", apId),
+                            new OracleParameter("roleType", roleType),
+                            new OracleParameter("ouId", ouId),
+                            new OracleParameter("roleId", roleId),
+                            new OracleParameter("funId", funId)
+                        },
+                        _nLogger, "GetFunctionDataPermissions-Selected");
+
+                    var granted = selRows
+                        .Select(r => $"{r["SUB_SYS"]}|{r["DATA_TYPE"]}")
+                        .ToHashSet();
+
+                    dto.Options = optionRows.Select(r =>
+                    {
+                        var subSys = r["SUBSYS"]?.ToString() ?? r["SUB_SYS"]?.ToString() ?? string.Empty;
+                        var dataType = r["DATATYPE"]?.ToString() ?? r["DATA_TYPE"]?.ToString() ?? string.Empty;
+                        return new DataPermissionOptionDto
+                        {
+                            SubSys = subSys,
+                            DataType = dataType,
+                            DataTypeName = r["DATATYPENAME"]?.ToString() ?? r["DATA_TYPE_NAME"]?.ToString(),
+                            IsChecked = granted.Contains($"{subSys}|{dataType}")
+                        };
+                    }).ToList();
+
+                    return dto;
+                }
+                catch (Exception ex)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+                    _logger.LogError(ex, $"GetFunctionDataPermissions 讀取失敗 Message:{ex}, Inner:{ex.InnerException}");
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 更新某支功能的資料功能權限（先刪後增，與按鈕權限相同的全量覆蓋語意）
+        /// </summary>
+        public async Task<bool> UpdateFunctionDataPermissions(
+            string apId, string roleType, string ouId, string roleId, string funId,
+            List<DataPermissionKeyDto> selected, string loginUserId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-UpdateFunctionDataPermissions");
+            using (ScopeContext.PushProperty("UpdateFunctionDataPermissions", "更新資料功能權限"))
+            {
+                try
+                {
+                    await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
+                    {
+                        var delSql = @"DELETE FROM IAMCO_ROLE_FUN_DATA
+                                        WHERE AP_ID = :apId
+                                          AND ROLE_TYPE = :roleType
+                                          AND OU_ID = :ouId
+                                          AND ROLE_ID = :roleId
+                                          AND FUN_ID = :funId";
+                        await conn.ExecuteAsync(delSql,
+                            new { apId, roleType, ouId, roleId, funId }, tran);
+
+                        if (selected == null || selected.Count == 0)
+                        {
+                            return;
+                        }
+
+                        var insSql = @"INSERT INTO IAMCO_ROLE_FUN_DATA
+                                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE,
+                                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                                       VALUES
+                                        ( :apId, :roleType, :ouId, :roleId, :funId, :subSys, :dataType,
+                                          SYSDATE, :loginUserId, SYSDATE, :loginUserId )";
+
+                        foreach (var item in selected)
+                        {
+                            await conn.ExecuteAsync(insSql, new
+                            {
+                                apId,
+                                roleType,
+                                ouId,
+                                roleId,
+                                funId,
+                                subSys = item.SubSys,
+                                dataType = item.DataType,
+                                loginUserId
+                            }, tran);
+                        }
+                    });
+
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+                    _logger.LogError(ex, $"UpdateFunctionDataPermissions 更新失敗 Message:{ex}, Inner:{ex.InnerException}");
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
         /// 取得可設定權限的角色清單（IAMCO_ROLE）
         /// </summary>
         /// <remarks>

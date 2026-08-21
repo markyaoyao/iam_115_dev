@@ -933,6 +933,71 @@ namespace Med3Core.IAMNC.Business.EF.Service
         /// - 只查詢「已授權功能」的按鈕選項，而不是查詢「所有功能」
         /// - 減少不必要的資料查詢，提升效能
         /// </remarks>
+        /// <summary>
+        /// 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+        /// </summary>
+        public async Task<ApiResponseVM<object>> GetFunctionDataPermissions(DataPermissionQuery query)
+        {
+            using var activity = _activitySource.StartActivity("Service-GetFunctionDataPermissions");
+            try
+            {
+                if (string.IsNullOrWhiteSpace(query.SystemId) ||
+                    string.IsNullOrWhiteSpace(query.RoleType) ||
+                    string.IsNullOrWhiteSpace(query.OuId) ||
+                    string.IsNullOrWhiteSpace(query.RoleId) ||
+                    string.IsNullOrWhiteSpace(query.FunId))
+                {
+                    return ApiResponseVM<object>.ValidationFail("必填欄位不可為空");
+                }
+
+                var result = await _repository.GetFunctionDataPermissions(
+                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId);
+
+                if (result == null)
+                {
+                    return ApiResponseVM<object>.Ok("找不到該程式功能", null);
+                }
+
+                return ApiResponseVM<object>.Ok("Success", result);
+            }
+            catch (Exception ex)
+            {
+                _nLogger.Error(ex, "GetFunctionDataPermissions 發生例外: {0}", ex.ToString());
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 更新某支功能的資料功能權限
+        /// </summary>
+        public async Task<ApiResponseVM<object>> UpdateFunctionDataPermissions(
+            DataPermissionQuery query, string loginUserId)
+        {
+            using var activity = _activitySource.StartActivity("Service-UpdateFunctionDataPermissions");
+            try
+            {
+                if (string.IsNullOrWhiteSpace(query.SystemId) ||
+                    string.IsNullOrWhiteSpace(query.RoleType) ||
+                    string.IsNullOrWhiteSpace(query.OuId) ||
+                    string.IsNullOrWhiteSpace(query.RoleId) ||
+                    string.IsNullOrWhiteSpace(query.FunId))
+                {
+                    return ApiResponseVM<object>.ValidationFail("必填欄位不可為空");
+                }
+
+                await _repository.UpdateFunctionDataPermissions(
+                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId,
+                    query.SelectedDataPermissions, loginUserId);
+
+                return ApiResponseVM<object>.Ok("Success", true);
+            }
+            catch (Exception ex)
+            {
+                _nLogger.Error(ex, "UpdateFunctionDataPermissions 發生例外: {0}", ex.ToString());
+                throw;
+            }
+        }
+
         public async Task<ApiResponseVM<object>> QueryRoleAuthorizedFunctionsWithButtonState(GetFunctionsQuery query, string loginBranchCode)
         {
             using var activity = _activitySource.StartActivity("Service-QueryRoleAuthorizedFunctionsWithButtonState");

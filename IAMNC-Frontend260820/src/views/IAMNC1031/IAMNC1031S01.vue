@@ -75,6 +75,12 @@
         @update:first-folder="handleFirstFolderChange"
         @update="handleUpdate"
       /> -->
+      <!-- 兩種權限的設定方式不同，分頁簽處理：
+           按鈕功能設定 對所有已授權功能逐一勾選按鈕，選項來自 IAMCO_FUN_BTN（固定）
+           資料權限設定 只針對 MGR_DATA='Y' 的功能，選 (系統別, 資料類別) 組合，
+                        選項來自外部資料來源、欄位名稱還是動態的（RENAME_SYS/RENAME_DATA） -->
+      <BTabs v-model="activeTabIndex" class="mt-2">
+        <BTab title="按鈕功能設定">
       <div class="form-pair">
         <label class="pair-label is-required">子系統代號</label>
         <BaseSelect
@@ -151,6 +157,45 @@
           </tr>
         </template>
       </DisplayTable>
+        </BTab>
+
+        <BTab title="資料權限設定">
+          <!-- 只列出 MGR_DATA='Y' 的功能。這些功能在操作時（例如代碼資料作業）
+               只能維護被授予的 (系統別, 資料類別) 組合 -->
+          <div v-if="dataPermFunctions.length === 0" class="text-muted p-3">
+            此角色已授權的功能中，沒有需要資料控管的功能（IAMCO_FUN.MGR_DATA = 'Y'）。
+          </div>
+
+          <div v-for="fn in dataPermFunctions" :key="fn.funId" class="border rounded p-3 mb-3">
+            <div class="fw-bold mb-2">{{ fn.funId }}　{{ fn.funName }}</div>
+
+            <div v-if="!fn.dataSourceResolved" class="text-muted">
+              {{ fn.dataSourceMessage || '此功能的資料來源尚未支援' }}
+            </div>
+
+            <table v-else class="table table-sm table-bordered mb-0">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width: 6rem">授權</th>
+                  <th class="text-center">{{ fn.renameSys }}</th>
+                  <th class="text-center">{{ fn.renameData }}</th>
+                  <th class="text-center">名稱</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="opt in fn.options" :key="opt.subSys + '|' + opt.dataType">
+                  <td class="text-center">
+                    <input type="checkbox" v-model="opt.isChecked" />
+                  </td>
+                  <td class="text-center">{{ opt.subSys }}</td>
+                  <td class="text-center">{{ opt.dataType }}</td>
+                  <td>{{ opt.dataTypeName }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </BTab>
+      </BTabs>
     </div>
     <div class="inline-flex-group d-flex justify-content-center my-4">
       <!-- <BButton variant="outline-success" @click="handleUpdate">
@@ -943,6 +988,12 @@ const pageSize = ref(10);
 const dbSelectedMap = ref(new Map());
 
 /* ================== 跨分頁快取：funId -> { functionChecked, permissionState } ================== */
+// 頁簽狀態。注意：更正是「兩個頁簽一起存」，不依賴這個值決定存什麼
+const activeTabIndex = ref(0);
+
+// 資料權限設定：僅 MGR_DATA='Y' 的功能
+const dataPermFunctions = ref([]);
+
 const stateCache = ref(new Map());
 
 /* ================== 同步單列到 cache（分頁切換還原關鍵） ================== */
@@ -1101,6 +1152,44 @@ const functionsQuery = async () => {
 
 let isRefreshing = false; // ✅ 防止重複呼叫
 
+// 載入資料權限設定：對每一支「已授權且需要資料控管」的功能各查一次。
+// 是否需要控管由後端依 IAMCO_FUN.MGR_DATA 判斷，前端不自行預判。
+const loadDataPermissions = async () => {
+  dataPermFunctions.value = [];
+
+  if (!formData.roleId || !formData.roleType || !formData.ouId) {
+    return;
+  }
+
+  // 只問「該角色已授權」的功能，未授權的談不上資料權限
+  const authorizedFunIds = [];
+  stateCache.value.forEach((state, funId) => {
+    if (state.functionChecked) {
+      authorizedFunIds.push(funId);
+    }
+  });
+
+  const results = [];
+  for (const funId of authorizedFunIds) {
+    const resp = await iamnc1031.getFunctionDataPermissions({
+      systemId: formData.systemId,
+      roleType: formData.roleType,
+      ouId: formData.ouId,
+      roleId: formData.roleId,
+      funId
+    });
+
+    const d = resp?.data;
+    // 後端對「未標記資料控管」的功能會回 dataSourceResolved=false 且附說明，
+    // 這類不列進頁簽，避免清單被不需設定的功能塞滿
+    if (d && (d.dataSourceResolved || d.options?.length)) {
+      results.push(d);
+    }
+  }
+
+  dataPermFunctions.value = results;
+};
+
 const refreshAll = async () => {
   // ✅ 防止重複執行
   if (isRefreshing) {
@@ -1113,6 +1202,7 @@ const refreshAll = async () => {
     pageIndex.value = 1;
     await selectPermissionsQuery();
     await functionsQuery();
+    await loadDataPermissions();
   } catch (error) {
     alertStore.show(getErrorMessage(error, '初始化資料載入失敗'), 'danger');
     loadingStore.hide();
@@ -1164,19 +1254,43 @@ const buildUpdatePayload = () => {
   };
 };
 
+// 儲存資料權限：逐一功能送出。後端是「先刪後增」的全量覆蓋，
+// 與按鈕權限相同語意，但範圍限縮在單一功能。
+const saveDataPermissions = async () => {
+  for (const fn of dataPermFunctions.value) {
+    if (!fn.dataSourceResolved) continue;
+
+    await iamnc1031.updateFunctionDataPermissions({
+      systemId: formData.systemId,
+      roleType: formData.roleType,
+      ouId: formData.ouId,
+      roleId: formData.roleId,
+      funId: fn.funId,
+      selectedDataPermissions: (fn.options || [])
+        .filter((o) => o.isChecked)
+        .map((o) => ({ subSys: o.subSys, dataType: o.dataType }))
+    });
+  }
+};
+
 const updateRoleFunctionByPermissions = async () => {
   try {
     loadingStore.show();
 
+    // 兩個頁簽的內容一起存。
+    // 刻意不用「目前在哪個頁簽」來決定存什麼——那樣使用者改了按鈕權限、
+    // 切到資料權限頁簽再按更正，按鈕的修改就會靜默丟失。
     const payload = buildUpdatePayload();
 
-    console.log(payload);
     const resp = await iamnc1031.updateByPermissions(payload);
 
     if (!resp || resp.success === false) {
       alertStore.show(getErrorMessage(resp, '更新失敗'), 'danger');
       return;
     }
+
+    // 資料功能權限（IAMCO_ROLE_FUN_DATA）與按鈕權限是不同的表，分開送
+    await saveDataPermissions();
 
     // 建議成功後重刷 DB+清單，讓畫面與 DB 同步
     await refreshAll();

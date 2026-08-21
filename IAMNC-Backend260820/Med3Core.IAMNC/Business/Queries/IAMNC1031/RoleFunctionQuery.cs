@@ -59,4 +59,28 @@
 
         public List<string> SelectedPermissions { get; set; } = new List<string>();
     }
+
+    /// <summary>
+    /// 資料功能權限的查詢／更新條件（IAMCO_ROLE_FUN_DATA）
+    /// </summary>
+    public class DataPermissionQuery
+    {
+        /// <summary>應用系統代號</summary>
+        public string SystemId { get; set; } = string.Empty;
+
+        /// <summary>角色類型 (1-系統預設角色、2-自訂單位角色)</summary>
+        public string RoleType { get; set; } = string.Empty;
+
+        /// <summary>組織單位。角色的識別鍵是 AP_ID + ROLE_TYPE + OU_ID + ROLE_ID</summary>
+        public string OuId { get; set; } = string.Empty;
+
+        /// <summary>角色代號</summary>
+        public string RoleId { get; set; } = string.Empty;
+
+        /// <summary>程式功能代號</summary>
+        public string FunId { get; set; } = string.Empty;
+
+        /// <summary>要授予的 (SUB_SYS, DATA_TYPE) 組合，更新時使用</summary>
+        public List<Med3Core.IAMNC.Business.Models.Dtos.DataPermissionKeyDto> SelectedDataPermissions { get; set; } = new();
+    }
 }

@@ -2931,6 +2931,36 @@ iamncController.getSelectedFunctionsByPermissions = async (req, res) => {
   }
 };
 
+// 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+iamncController.getFunctionDataPermissions = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1031n01/rolefunction/dataPermissions/query"),
+      req.body,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
+// 更新某支功能的資料功能權限
+iamncController.updateFunctionDataPermissions = async (req, res) => {
+  try {
+    return doRequest(
+      "post",
+      buildUrl("/iamnc1031n01/rolefunction/dataPermissions/update"),
+      req.body,
+      res,
+      req
+    );
+  } catch (error) {
+    return handleErr(error, res);
+  }
+};
+
 iamncController.updateByPermissions = async (req, res) => {
   try {
     return doRequest(

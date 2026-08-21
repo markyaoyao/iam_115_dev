@@ -40,7 +40,7 @@ if [ $# -gt 0 ]; then
 else
   # 不帶參數 = 整個 NHI_ADMIN schema 砍掉重建，確保結果與腳本完全一致
   echo "※ 將清空並重建 NHI_ADMIN schema（不影響 MARK_WEB 底下其他專案）"
-  for f in 00_drop_all.sql 02_tables_A.sql 03_tables_B.sql 04_tables_C.sql 05_sequences.sql 06_seed.sql 07_seed_1031_button.sql; do
+  for f in 00_drop_all.sql 02_tables_A.sql 03_tables_B.sql 04_tables_C.sql 05_sequences.sql 06_seed.sql 07_seed_1031_button.sql 08_seed_1031_data.sql; do
     [ -f "$DIR/$f" ] && run_one "$f"
   done
 fi

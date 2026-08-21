@@ -282,6 +282,52 @@ namespace Med3Core.IAMNC.Controllers.Public
         /// 使用場景：S03 查詢畫面
         /// 前端會得到每個功能的所有按鈕權限，以及每個按鈕的 IsChecked 狀態
         /// </remarks>
+        /// <summary>
+        /// 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+        /// </summary>
+        /// <param name="query">角色四段鍵 + 程式功能代號</param>
+        [HttpPost("dataPermissions/query")]
+        public async Task<IActionResult> GetFunctionDataPermissions([FromBody] DataPermissionQuery query)
+        {
+            using var activity = _activitySource.StartActivity("API-IAMNC1031-GetFunctionDataPermissions");
+            using (NLogHelper.Log_PushCaseScope("IAMNC1031-GetFunctionDataPermissions"))
+            {
+                try
+                {
+                    var result = await _service.GetFunctionDataPermissions(query);
+                    return result.Success ? Ok(result) : BadRequest(result);
+                }
+                catch (Exception ex)
+                {
+                    _nLogger.Error(ex, "GetFunctionDataPermissions 發生例外");
+                    return StatusCode(500, $"{ex}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 更新某支功能的資料功能權限
+        /// </summary>
+        [HttpPost("dataPermissions/update")]
+        public async Task<IActionResult> UpdateFunctionDataPermissions([FromBody] DataPermissionQuery query)
+        {
+            using var activity = _activitySource.StartActivity("API-IAMNC1031-UpdateFunctionDataPermissions");
+            using (NLogHelper.Log_PushCaseScope("IAMNC1031-UpdateFunctionDataPermissions"))
+            {
+                try
+                {
+                    var loginContext = GetLoginContext();
+                    var result = await _service.UpdateFunctionDataPermissions(query, loginContext.UserId);
+                    return result.Success ? Ok(result) : BadRequest(result);
+                }
+                catch (Exception ex)
+                {
+                    _nLogger.Error(ex, "UpdateFunctionDataPermissions 發生例外");
+                    return StatusCode(500, $"{ex}");
+                }
+            }
+        }
+
         [HttpPost("queryRoleAuthorizedFunctionsWithButtonState")]
         public async Task<IActionResult> QueryRoleAuthorizedFunctionsWithButtonState([FromBody] GetFunctionsQuery query)
         {
