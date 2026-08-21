@@ -26,15 +26,19 @@
           <BaseCol :span="24">
             <div class="responsive-form single-column">
               <div class="form-pair inline-flex-group">
-                <label
-                  class="pair-label"
-                  :class="{ 'form-grid__label--error': validationErrors.roleKindId }"
-                  for="inputRoleKindId"
-                >
-                  角色類別
-                </label>
+                <label class="pair-label" for="rdoRoleType"> 角色類別 </label>
+                <BFormRadioGroup
+                  id="roleType"
+                  v-model="formData.roleType"
+                  class="ms-3"
+                  :options="roleTypeOptions"
+                  name="roleType"
+                  @change="handleRoleTypeChange"
+                />
+                <label class="pair-label" for="inputRoleKindId"> 角色種類 </label>
                 <BaseSelect
                   v-model="formData.roleKindId"
+                  :disabled="formData.roleType == '1'"
                   :options="roleKindOptions"
                   :class="{ 'is-invalid': validationErrors.roleKindId }"
                   @change="handleRoleKindChange"
@@ -261,10 +265,19 @@ const initPulse = ref(0); // 用於觸發子組件初始化
 // 表單預設數據
 const defaultFormData = {
   systemId: 'MED3', // 預設為 'MED3'
-  roleKindId: '全部類別', // 預設為「全部類別」
+  roleType: '1', // 角色類別：1=系統預設角色、2=自訂角色（對應 ROLE_TYPE）
+  roleKindId: '全部類別', // 角色種類：對應 ROLE_KIND，預設為「全部類別」
   roleId: '',
+  busCode: '', // 子系統代號，選完角色後才帶入
   firstFolderId: '' // 首層目錄預設為空
 };
+
+// 角色類別（ROLE_TYPE）。值與文字比照 IAMNC1031S03，
+// 規格書 doc/IAMCO_ROLE.xlsx 的定義為 1-系統預設角色、2-自訂單位角色
+const roleTypeOptions = [
+  { value: '1', text: '系統預設角色' },
+  { value: '2', text: '自訂角色' }
+];
 
 // 表單驗證狀態
 const validationErrors = reactive({
@@ -525,10 +538,11 @@ const initializeData = async () => {
           systemStore.setSystemOptions(systemOptions.value);
         }
 
-        // 處理角色類別清單 - 使用獨立函數
+        // 處理角色種類清單（ROLE_KIND）- 使用獨立函數
         roleKindOptions.value = handleRoleKindListData(data.roleKindList);
+        systemStore.setRoleKindOptions(roleKindOptions.value);
         if (data.roleKindList && Array.isArray(data.roleKindList)) {
-          loadResults.push(`角色類別: ${data.roleKindList.length} 筆 (含全部類別)`);
+          loadResults.push(`角色種類: ${data.roleKindList.length} 筆 (含全部類別)`);
         }
 
         // 處理角色清單 - 使用獨立函數，儲存完整資料並生成選項
@@ -546,15 +560,18 @@ const initializeData = async () => {
           systemStore.setAllRoles(allRoles);
         }
 
-        // 預設角色：僅存入 store 供其他頁面使用，不覆蓋角色下拉
+        // 預設角色（ROLE_TYPE=1）存入 store，供角色類別切換與其他頁面使用
         if (data.defaultRoleList) {
           systemStore.setDefaultRoles(
             data.defaultRoleList.map((item) => ({
               value: item.value,
-              label: `${item.value}-${item.label}`
+              label: `${item.value} - ${item.label}`
             }))
           );
         }
+
+        // 依目前的角色類別決定角色下拉要吃哪一份清單
+        applyRoleTypeToRoleOptions();
 
         // 處理第一層目錄清單 - 使用獨立函數
         firstFolderOptions.value = handleFirstFolderListData(data.firstFolderList);
@@ -805,7 +822,8 @@ const handleSystemChange = async (value) => {
   selectedFunctions.value = [];
   availableFunctions.value = [];
   formData.systemId = value;
-  formData.roleKindId = '全部類別'; // 重置角色類別為預設值
+  formData.roleType = '1'; // 重置角色類別（ROLE_TYPE）
+  formData.roleKindId = '全部類別'; // 重置角色種類（ROLE_KIND）
   formData.roleId = ''; // 清空角色選擇
   formData.firstFolderId = ''; // 清空首層目錄選擇
   // 系統換了，子系統代號與下方維護清單都不再有效
@@ -1242,7 +1260,42 @@ const handleBusCodeChange = async () => {
   }
 };
 
-// 角色類別變更：以 allRoleList 在本地篩選角色下拉，不重打 API
+// 依「角色類別」(ROLE_TYPE) 決定角色下拉的來源：
+//   1 = 系統預設角色 → defaultRoles，此時「角色種類」停用
+//   2 = 自訂角色     → allRoles，可再用「角色種類」(ROLE_KIND) 細分
+// 行為比照 IAMNC1031S03 的 onRadioRoleTypeChange
+const applyRoleTypeToRoleOptions = () => {
+  if (formData.roleType === '1') {
+    rolesOptions.value = [{ value: '', label: '' }, ...(systemStore.defaultRoles ?? [])];
+    formData.roleKindId = '全部類別';
+    if (!systemStore.defaultRoles || systemStore.defaultRoles.length === 0) {
+      alertStore.show('查無系統預設角色', 'warning', { blockInteraction: false });
+    }
+  } else {
+    // 自訂角色：交給 handleRoleKindChange 依角色種類篩 allRoleList
+    handleRoleKindChange();
+    if (allRoleList.value.length === 0) {
+      alertStore.show('該系統無自訂角色，請建立角色後再使用', 'warning', {
+        blockInteraction: false
+      });
+    }
+  }
+};
+
+// 角色類別（ROLE_TYPE）變更
+const handleRoleTypeChange = () => {
+  // 換了類別，原本選的角色與下方維護區都不再有效
+  formData.roleId = '';
+  formData.busCode = '';
+  busCodeOptions.value = [];
+  displayedRecords.value = [];
+  totalCount.value = 0;
+  queryStatus.value = 'Init';
+
+  applyRoleTypeToRoleOptions();
+};
+
+// 角色種類（ROLE_KIND）變更：以 allRoleList 在本地篩選角色下拉，不重打 API
 const handleRoleKindChange = () => {
   const kind = formData.roleKindId;
   const source =

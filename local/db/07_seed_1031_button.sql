@@ -99,17 +99,30 @@ WHERE F.SYSTEM_CODE = 'MED3'
 -- ---------- 4) 角色（1031 的角色下拉來源）----------
 -- IAMCommonRepository.GetRoles：SELECT ROLE_ID, ROLE_NAME, ROLE_KIND, ROLE_DESC,
 --   MGR_OU_ID, MGR_BRANCH_CODE, CREATE_USER_ID FROM IAMNO_ROLE WHERE SYSTEM_CODE=:systemId
+--
+-- 這裡有兩個不同的欄位，畫面上是兩層篩選，不要混淆：
+--   ROLE_TYPE  角色類別  1=系統預設角色、2=自訂角色（規格書 doc/IAMCO_ROLE.xlsx
+--                        寫的是「1-系統預設角色、2-自訂單位角色」）
+--                        GetDefaultRoles 就是用 WHERE ROLE_TYPE = '1' 篩出預設角色
+--   ROLE_KIND  角色種類  只存在於 IAMNO_ROLE，新的 IAMCO_ROLE 規格書沒有這一欄
+--
+-- ⚠ ROLE_KIND 要放「可讀的分類名稱」，不能放代碼。
+--   前端 handleRoleKindListData 是 ['全部類別', ...roleKindList] 直接把值當顯示文字用，
+--   沒有代碼轉名稱的機制，塞 '1' 進去下拉就會顯示一個「1」。
 INSERT INTO NHI_ADMIN.IAMNO_ROLE
       (SYSTEM_CODE, ROLE_ID, ROLE_NAME, ROLE_KIND, ROLE_TYPE, ROLE_DESC,
        MGR_OU_ID, MGR_BRANCH_CODE, SENSITIVE_ROLE_MARK, AUTH_MARK, APPLY_MARK,
        CREATE_DATE, CREATE_USER_ID, TXT_DATE, TXT_USER_ID)
-SELECT 'MED3', rid, rnm, '1', '1', rnm,
+SELECT 'MED3', rid, rnm, kind, rtype, rnm,
        'BS00D', '0', 'N', 'Y', 'Y',
        SYSDATE, 'SA', SYSDATE, 'SA'
 FROM (
-  SELECT 'IAM_ADMIN' rid, '權限管理員' rnm FROM dual UNION ALL
-  SELECT 'IAM_USER',      '一般使用者'    FROM dual UNION ALL
-  SELECT 'IAM_QUERY',     '查詢人員'      FROM dual
+  --      角色代號          角色名稱        角色種類(ROLE_KIND)  角色類別(ROLE_TYPE)
+  SELECT 'IAM_ADMIN' rid, '權限管理員' rnm, '系統管理類' kind, '1' rtype FROM dual UNION ALL
+  SELECT 'IAM_USER',      '一般使用者',     '業務作業類',      '2'       FROM dual UNION ALL
+  SELECT 'IAM_QUERY',     '查詢人員',       '查詢統計類',      '2'       FROM dual UNION ALL
+  SELECT 'IAM_AUDIT',     '稽核人員',       '查詢統計類',      '2'       FROM dual UNION ALL
+  SELECT 'IAM_OPERATOR',  '作業人員',       '業務作業類',      '2'       FROM dual
 );
 
 -- ---------- 5) 角色已授權功能（使用情境：已用匯入方式新增完成）----------
