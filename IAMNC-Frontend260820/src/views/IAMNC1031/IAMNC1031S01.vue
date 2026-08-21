@@ -94,26 +94,21 @@
         :isLoading="isLoading"
         :defaultButtonGroup="false"
       >
-        <!-- 表頭：不要「全選」checkbox -->
+        <!-- 表頭
+             這是「更新修改」模式，一次只維護一個角色的權限，
+             原本的「全選」是沒有任何綁定的死元件（v-model/@change 都被註解），已移除。 -->
         <template #table-header>
-          <th class="text-center">
-            <!--  v-model="selectAll"
-                :indeterminate.prop="isIndeterminate"
-                @change="toggleSelectAll" -->
-            <input type="checkbox" />
-            全選
-          </th>
+          <th class="text-center">功能授權</th>
           <th class="text-center">功能代碼</th>
           <th class="text-center">功能名稱</th>
-          <th class="text-center">使用對象註記</th>
-          <th class="text-center">顯示與否</th>
+          <th class="text-center">按鈕權限</th>
           <th class="text-center">操作</th>
         </template>
 
         <!-- 表身 -->
         <template #table-row="{ item }">
           <tr>
-            <!-- 功能層級 checkbox：只影響該列（不做全選整頁） -->
+            <!-- 功能授權（IAMCO_ROLE_FUN）：兩個層級的上層，取消時一併清空並停用按鈕 -->
             <td class="text-center">
               <input
                 type="checkbox"
@@ -125,28 +120,32 @@
             <td class="text-center">{{ item.funId }}</td>
             <td class="text-center">{{ item.funName }}</td>
 
-            <!-- 按鈕權限：每列只顯示自己的 permissionsList -->
+            <!-- 按鈕權限（IAMCO_ROLE_FUN_BTN）：功能未授權時停用，
+                 從屬關係才在畫面上看得出來 -->
             <td class="text-start">
               <div class="d-flex flex-wrap gap-3">
                 <label
                   v-for="perm in item.permissionsList"
                   :key="perm.permissionsId"
                   class="d-inline-flex align-items-center gap-1"
+                  :class="{ 'text-muted': !item.functionChecked }"
                 >
                   <input
                     type="checkbox"
                     v-model="item.permissionState[perm.permissionsId]"
-                    @change="onPermissionToggle(item, perm.permissionsId)"
+                    :disabled="!item.functionChecked"
+                    @change="onPermissionToggle(item)"
                   />
                   {{ perm.permissionsName }}
                 </label>
+                <span v-if="!item.permissionsList || item.permissionsList.length === 0"
+                      class="text-muted">（此功能未定義按鈕）</span>
               </div>
             </td>
-            <td></td>
             <td>
               <div class="d-flex flex-column justify-content-center align-items-center gap-2">
-                <BButton>設定按鈕</BButton>
-                <BButton>資料權限</BButton>
+                <!-- 資料功能權限（IAMCO_ROLE_FUN_DATA）尚未實作，先停用佔位 -->
+                <BButton disabled title="資料功能權限尚未實作">資料權限</BButton>
               </div>
             </td>
           </tr>
@@ -969,6 +968,8 @@ const syncRowToCache = (item) => {
    - 勾選：只表示功能層級被選（不自動全勾按鈕，避免「全選」行為）
    - 取消：該功能底下按鈕全部清空（常見規則）
 ================== */
+// 功能授權（上層）變更：取消時一併清空該列所有按鈕權限，
+// 避免留下「功能未授權、卻仍有按鈕權限」的孤兒資料
 const onFunctionCheckChange = (item) => {
   if (!item.functionChecked) {
     Object.keys(item.permissionState ?? {}).forEach((pid) => {
@@ -979,24 +980,18 @@ const onFunctionCheckChange = (item) => {
 };
 
 /* ================== 單一按鈕勾選/取消
-   規則：
-   - 只影響該按鈕
-   - 只要有任一按鈕為 true -> functionChecked 自動 true（因為功能已經被使用）
-   - 若全部按鈕 false -> functionChecked 不強制 false（你若想強制 false，可打開下面註解）
+   規則：只影響該按鈕，不回頭改動「功能授權」。
+
+   原本這裡是雙向連動（勾任一按鈕 -> functionChecked 自動 true；
+   全部取消 -> 自動 false），會讓「授權此功能但不給任何按鈕權限」這個狀態
+   一動到按鈕就被清掉，狀態不穩定。
+   但 IAMCO_ROLE_FUN 與 IAMCO_ROLE_FUN_BTN 是兩張獨立的表、獨立的主鍵，
+   功能層授權本來就不依賴按鈕層，該狀態是合法的。
+
+   改為單向：功能授權是上層開關（未授權時按鈕在畫面上就是 disabled，
+   根本不會走到這裡），按鈕只管自己。
 ================== */
 const onPermissionToggle = (item) => {
-  const anyTrue = Object.values(item.permissionState ?? {}).some((v) => v === true);
-
-  // ⭐ permissionState 也一樣：全部取消就視為未選
-  item.functionChecked = anyTrue;
-
-  if (!anyTrue) {
-    // 保險：全部取消時，確保每個 key 都是 false（避免殘留）
-    Object.keys(item.permissionState ?? {}).forEach((pid) => {
-      item.permissionState[pid] = false;
-    });
-  }
-
   syncRowToCache(item);
 };
 
@@ -1157,9 +1152,13 @@ const buildUpdatePayload = () => {
     });
   });
 
+  // 角色鍵四欄缺一不可：後端 UpdateRoleFunctionsButton 是先 DELETE 該角色全部權限
+  // 再 INSERT 勾選的，roleType/ouId 若沒帶，會刪錯或寫入不完整的鍵
   return {
     systemId: formData.systemId,
     roleId: formData.roleId,
+    roleType: formData.roleType,
+    ouId: formData.ouId,
     selectedFunctionByPermissions,
     clientIpAddr: ''
   };
