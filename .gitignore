@@ -45,6 +45,9 @@ logs/
 # --- 本機開發專用（不進版控，內部環境也不需要） ---
 local/.env.local
 local/secrets-original/
+# 開發測試用的假資料匯入檔。與 public/ExcelSample/ 底下要回推署內的空白範本不同，
+# 這裡的內容是綁本機種子資料的，換一份種子就對不上，沒有進版控的價值。
+local/測試匯入檔/
 
 # --- 測試與工具產物 ---
 **/test-results/
