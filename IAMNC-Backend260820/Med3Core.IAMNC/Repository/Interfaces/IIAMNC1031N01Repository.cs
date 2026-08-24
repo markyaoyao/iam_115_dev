@@ -40,7 +40,8 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         /// </summary>
         /// <param name="query">角色功能對照查詢物件</param>
         /// <returns></returns>
-        Task<bool> UpdateRoleFunctions(RoleFunctionQuery query, string loginUserId);
+        // 【停用】見 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明
+        // Task<bool> UpdateRoleFunctions(RoleFunctionQuery query, string loginUserId);
 
         #endregion
 

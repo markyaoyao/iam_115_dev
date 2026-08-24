@@ -13,7 +13,8 @@ namespace Med3Core.IAMNC.Business.Interfaces
         Task<ApiResponseVM<IAMNC1031InitDataDto>> InitData(string systemId);
         Task<ApiResponseVM<IEnumerable<OptionDto>>> GetAvailableFunctions(AvailableFunctionsQuery query, LoginContext loginContext);
         Task<ApiResponseVM<IEnumerable<FunctionDto>>> GetSelectedFunctions(string systemId, string roleId);
-        Task<ApiResponseVM<bool>> UpdateRoleFunctions(RoleFunctionQuery query, LoginContext loginContext);
+        // 【停用】見 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明
+        // Task<ApiResponseVM<bool>> UpdateRoleFunctions(RoleFunctionQuery query, LoginContext loginContext);
         Task<ApiResponseVM<IEnumerable<BaseFunctionDateDto>>> GetImportInitData(string systemId);
         Task<ApiResponseVM<ImportResultWithDataDto>> ImportRoleFunctions(ImportRoleFunctionQuery query, LoginContext loginContext);
         Task<ApiResponseVM<FunctionExclusiveResultDto>> ValidateFunctionExclusive(List<string> selectedFunctions);

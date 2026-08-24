@@ -2753,38 +2753,42 @@ iamncController.getSelectedFunctions = async (req, res) => {
   }
 };
 
-// 5. 更新角色程式功能對照 - POST /iamncapi/iamnc1031n01/rolefunction/update
-iamncController.updateRoleFunction = async (req, res) => {
-  try {
-    const params = extractParams(req.body, [
-      "systemId",
-      "roleId",
-      "selectedFunctions",
-      "loginUserId",
-      "branchCode",
-      "clientIpAddr",
-    ]);
-    const validationError = validateRequired(params, [
-      "systemId",
-      "roleId",
-      "selectedFunctions",
-      "loginUserId",
-      "branchCode",
-    ]);
-    if (validationError) return res.status(400).json(validationError);
+// 【停用】舊的角色功能對照更新路徑。最終寫的是 IAMNO_REL_ROLE_FUN，
+// 該表已無人讀取；DTO 也只有兩段鍵、無法表達單位自訂角色。
+// 畫面上的「更正」走 updateByPermissions。
+// 詳見後端 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明。
+// // 5. 更新角色程式功能對照 - POST /iamncapi/iamnc1031n01/rolefunction/update
+// iamncController.updateRoleFunction = async (req, res) => {
+//   try {
+//     const params = extractParams(req.body, [
+//       "systemId",
+//       "roleId",
+//       "selectedFunctions",
+//       "loginUserId",
+//       "branchCode",
+//       "clientIpAddr",
+//     ]);
+//     const validationError = validateRequired(params, [
+//       "systemId",
+//       "roleId",
+//       "selectedFunctions",
+//       "loginUserId",
+//       "branchCode",
+//     ]);
+//     if (validationError) return res.status(400).json(validationError);
 
-    const body = toPascalCase(params);
-    return doRequest(
-      "post",
-      buildUrl("/iamnc1031n01/rolefunction/update"),
-      body,
-      res,
-      req  // 傳遞 req 以轉發 headers
-    );
-  } catch (error) {
-    return handleErr(error, res);
-  }
-};
+//     const body = toPascalCase(params);
+//     return doRequest(
+//       "post",
+//       buildUrl("/iamnc1031n01/rolefunction/update"),
+//       body,
+//       res,
+//       req  // 傳遞 req 以轉發 headers
+//     );
+//   } catch (error) {
+//     return handleErr(error, res);
+//   }
+// };
 
 // 7. 批次匯入角色功能對照 - 取得匯入初始資料 - GET /iamncapi/iamnc1031n01/rolefunction/import/initdata
 iamncController.getImportInitData = async (req, res) => {

@@ -392,94 +392,95 @@ namespace Med3Core.IAMNC.Business.EF.Service
         #endregion
 
         #region Role Function Operations
-        /// <summary>
-        /// 更新角色程式功能對照
-        /// 對應 VB: cmdUpd_Click -> getSaveCheck -> IamiRelRolFunIMPORT
-        /// </summary>
-        /// <param name="query">角色功能對照查詢物件</param>
-        /// <returns></returns>
-        /// <remarks>
-        /// VB 按下更新時送出的數據：
-        /// 1. 系統代碼 (SystemId)
-        /// 2. 角色代碼 (RoleId)
-        /// 3. 已選功能清單 (SelectedFunctions) - 格式: ["FUN_ID_TARGET_USER_MARK", ...]
-        /// 
-        /// VB 驗證邏輯：
-        /// 1. 系統、角色為必填
-        /// 2. H/B 互斥檢查（同一角色不可同時有 H 和 B 功能）
-        /// 3. 分區權限檢查（分區人員不可設置 H 功能）
-        /// 
-        /// VB 更新邏輯：
-        /// - 送出 lstSelectedFun.Items（UI 上的已選清單）
-        /// - 只送出 FUN_ID（從 "FUN_ID_TARGET_USER_MARK" 解析）
-        /// - 會完全覆蓋資料庫中該角色的所有功能
-        /// </remarks>
-        public async Task<ApiResponseVM<bool>> UpdateRoleFunctions(RoleFunctionQuery query, LoginContext loginContext)
-        {
-            using var activity = _activitySource.StartActivity("Service-UpdateRoleFunctions");
-            try
-            {
-                return await TraceHelper.Log_RunWithTracingAndLogAsync(
-                    "Service-UpdateRoleFunctions",
-                    _nLogger,
-                    _activitySource,
-                    async () =>
-                    {
-                        _nLogger.Info("開始更新角色功能，SystemId={AppId}, RoleId={RoleId}, 功能數={Count}",
-                            query.SystemId, query.RoleId, query.SelectedFunctions?.Count ?? 0);
+        // 【停用】見 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明
+        // /// <summary>
+        // /// 更新角色程式功能對照
+        // /// 對應 VB: cmdUpd_Click -> getSaveCheck -> IamiRelRolFunIMPORT
+        // /// </summary>
+        // /// <param name="query">角色功能對照查詢物件</param>
+        // /// <returns></returns>
+        // /// <remarks>
+        // /// VB 按下更新時送出的數據：
+        // /// 1. 系統代碼 (SystemId)
+        // /// 2. 角色代碼 (RoleId)
+        // /// 3. 已選功能清單 (SelectedFunctions) - 格式: ["FUN_ID_TARGET_USER_MARK", ...]
+        // /// 
+        // /// VB 驗證邏輯：
+        // /// 1. 系統、角色為必填
+        // /// 2. H/B 互斥檢查（同一角色不可同時有 H 和 B 功能）
+        // /// 3. 分區權限檢查（分區人員不可設置 H 功能）
+        // /// 
+        // /// VB 更新邏輯：
+        // /// - 送出 lstSelectedFun.Items（UI 上的已選清單）
+        // /// - 只送出 FUN_ID（從 "FUN_ID_TARGET_USER_MARK" 解析）
+        // /// - 會完全覆蓋資料庫中該角色的所有功能
+        // /// </remarks>
+        // public async Task<ApiResponseVM<bool>> UpdateRoleFunctions(RoleFunctionQuery query, LoginContext loginContext)
+        // {
+        //     using var activity = _activitySource.StartActivity("Service-UpdateRoleFunctions");
+        //     try
+        //     {
+        //         return await TraceHelper.Log_RunWithTracingAndLogAsync(
+        //             "Service-UpdateRoleFunctions",
+        //             _nLogger,
+        //             _activitySource,
+        //             async () =>
+        //             {
+        //                 _nLogger.Info("開始更新角色功能，SystemId={AppId}, RoleId={RoleId}, 功能數={Count}",
+        //                     query.SystemId, query.RoleId, query.SelectedFunctions?.Count ?? 0);
 
-                        // ========== 驗證 1: 必填欄位檢查 ==========
-                        if (string.IsNullOrWhiteSpace(query.SystemId))
-                        {
-                            return ApiResponseVM<bool>.ValidationFail("系統為必要欄位");
-                        }
+        //                 // ========== 驗證 1: 必填欄位檢查 ==========
+        //                 if (string.IsNullOrWhiteSpace(query.SystemId))
+        //                 {
+        //                     return ApiResponseVM<bool>.ValidationFail("系統為必要欄位");
+        //                 }
 
-                        if (string.IsNullOrWhiteSpace(query.RoleId))
-                        {
-                            return ApiResponseVM<bool>.ValidationFail("角色為必要欄位");
-                        }
+        //                 if (string.IsNullOrWhiteSpace(query.RoleId))
+        //                 {
+        //                     return ApiResponseVM<bool>.ValidationFail("角色為必要欄位");
+        //                 }
 
-                        // ========== 驗證 2: 功能互斥檢查 (H vs B) ==========
-                        var exclusiveResult = await ValidateFunctionExclusive(query.SelectedFunctions ?? new List<string>());
+        //                 // ========== 驗證 2: 功能互斥檢查 (H vs B) ==========
+        //                 var exclusiveResult = await ValidateFunctionExclusive(query.SelectedFunctions ?? new List<string>());
 
-                        if (!exclusiveResult.Data.IsValid)
-                        {
-                            return ApiResponseVM<bool>.ValidationFail(exclusiveResult.Data.ErrorMessage);
-                        }
+        //                 if (!exclusiveResult.Data.IsValid)
+        //                 {
+        //                     return ApiResponseVM<bool>.ValidationFail(exclusiveResult.Data.ErrorMessage);
+        //                 }
 
-                        // ========== 驗證 3: 分區權限限制 ==========
-                        if (!string.IsNullOrEmpty(loginContext.BranchCode) && loginContext.BranchCode != "0")
-                        {
-                            var hasHeadquartersOnly = query.SelectedFunctions?
-                                .Any(f => f.Split('_').LastOrDefault() == "H") ?? false;
+        //                 // ========== 驗證 3: 分區權限限制 ==========
+        //                 if (!string.IsNullOrEmpty(loginContext.BranchCode) && loginContext.BranchCode != "0")
+        //                 {
+        //                     var hasHeadquartersOnly = query.SelectedFunctions?
+        //                         .Any(f => f.Split('_').LastOrDefault() == "H") ?? false;
 
-                            if (hasHeadquartersOnly)
-                            {
-                                return ApiResponseVM<bool>.ValidationFail("同一角色不可同時選取「僅供署本部人員使用」及「僅供分區同仁使用」之程式功能");
-                            }
-                        }
+        //                     if (hasHeadquartersOnly)
+        //                     {
+        //                         return ApiResponseVM<bool>.ValidationFail("同一角色不可同時選取「僅供署本部人員使用」及「僅供分區同仁使用」之程式功能");
+        //                     }
+        //                 }
 
-                        // ========== 執行資料庫更新 ==========
-                        var updateResult = await _repository.UpdateRoleFunctions(query, loginContext.UserId);
+        //                 // ========== 執行資料庫更新 ==========
+        //                 var updateResult = await _repository.UpdateRoleFunctions(query, loginContext.UserId);
 
-                        if (!updateResult)
-                        {
-                            return ApiResponseVM<bool>.ValidationFail("更新失敗", ErrorCodes.BUSINESS_ERROR);
-                        }
+        //                 if (!updateResult)
+        //                 {
+        //                     return ApiResponseVM<bool>.ValidationFail("更新失敗", ErrorCodes.BUSINESS_ERROR);
+        //                 }
 
-                        return ApiResponseVM<bool>.Ok("Success", true);
-                    },
-                    "更新角色功能成功",
-                    "更新角色功能失敗"
-                );
-            }
-            catch (Exception ex)
-            {
-                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-                _nLogger.Error(ex, "UpdateRoleFunctions 發生例外: {0}", ex.ToString());
-                throw;
-            }
-        }
+        //                 return ApiResponseVM<bool>.Ok("Success", true);
+        //             },
+        //             "更新角色功能成功",
+        //             "更新角色功能失敗"
+        //         );
+        //     }
+        //     catch (Exception ex)
+        //     {
+        //         activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+        //         _nLogger.Error(ex, "UpdateRoleFunctions 發生例外: {0}", ex.ToString());
+        //         throw;
+        //     }
+        // }
         #endregion
 
         #region Import Functions

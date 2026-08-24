@@ -664,71 +664,76 @@ const validateFunctionExclusive = async () => {
   }
 };
 
-// ========================================
-// 輔助函式：執行角色功能更新
-// ========================================
-/**
- * 步驟 2: 執行角色功能更新
- * 驗證通過後，真正執行更新作業
- */
-const updateRoleFunctions = async () => {
-  const updateParams = createApiParams(formData, 'update');
+// 【停用】舊更新路徑的前端側。唯一綁到 handleUpdate 的
+// <RoleFunctionPanel> 元件本身就是註解掉的，畫面上的「更正」
+// 走的是 updateRoleFunctionByPermissions。
+// 詳見後端 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明。
+// // ========================================
+// // 輔助函式：執行角色功能更新
+// // ========================================
+// /**
+//  * 步驟 2: 執行角色功能更新
+//  * 驗證通過後，真正執行更新作業
+//  */
+// const updateRoleFunctions = async () => {
+//   const updateParams = createApiParams(formData, 'update');
 
-  try {
-    const response = await iamnc1031.updateRoleFunction(updateParams);
-    if (response.result) {
-      // 更新成功
-      if (response.data) {
-        alertStore.show('更正成功', 'success', { blockInteraction: false });
+//   try {
+//     const response = await iamnc1031.updateRoleFunction(updateParams);
+//     if (response.result) {
+//       // 更新成功
+//       if (response.data) {
+//         alertStore.show('更正成功', 'success', { blockInteraction: false });
 
-        // 清空時機 4：更正成功後
-        // 清空原因：首層目錄被重設為空值，需清空可選取功能清單
-        availableFunctions.value = [];
-        selectedFunctions.value = []; // 同時清空已選取功能
-        formData.firstFolderId = ''; // 重設首層目錄
+//         // 清空時機 4：更正成功後
+//         // 清空原因：首層目錄被重設為空值，需清空可選取功能清單
+//         availableFunctions.value = [];
+//         selectedFunctions.value = []; // 同時清空已選取功能
+//         formData.firstFolderId = ''; // 重設首層目錄
 
-        // 觸發子組件更新
-        initPulse.value += 1;
+//         // 觸發子組件更新
+//         initPulse.value += 1;
 
-        // 更新成功後保持有資料狀態
-        queryStatus.value = 'HasData';
-      }
-    } else {
-      // 更新失敗
-      const errorMessage = getErrorMessage(response, '更正失敗');
-      alertStore.show(errorMessage, 'danger');
-    }
-  } catch (error) {
-    alertStore.show(`更新角色功能時發生錯誤: ${error.message}`, 'danger');
-  }
-};
+//         // 更新成功後保持有資料狀態
+//         queryStatus.value = 'HasData';
+//       }
+//     } else {
+//       // 更新失敗
+//       const errorMessage = getErrorMessage(response, '更正失敗');
+//       alertStore.show(errorMessage, 'danger');
+//     }
+//   } catch (error) {
+//     alertStore.show(`更新角色功能時發生錯誤: ${error.message}`, 'danger');
+//   }
+// };
 
-// ========================================
-// 按鈕處理函式：更正
-// ========================================
-const handleUpdate = () =>
-  executeWithLoading('cmdUpdate', async () => {
-    try {
-      // ========== 步驟 0: 前端基本驗證 ==========
-      if (!validateForm()) {
-        alertStore.show('請填寫必填欄位', 'warning', { blockInteraction: false });
-        return;
-      }
+// 【停用】同上，唯一的綁定在註解掉的 <RoleFunctionPanel> 上
+// // ========================================
+// // 按鈕處理函式：更正
+// // ========================================
+// const handleUpdate = () =>
+//   executeWithLoading('cmdUpdate', async () => {
+//     try {
+//       // ========== 步驟 0: 前端基本驗證 ==========
+//       if (!validateForm()) {
+//         alertStore.show('請填寫必填欄位', 'warning', { blockInteraction: false });
+//         return;
+//       }
 
-      // ========== 步驟 1: 呼叫 ValidateFunctionExclusive ==========
-      // 🎯 驗證 H 和 B 是否互斥
-      const isExclusiveValid = await validateFunctionExclusive();
-      if (!isExclusiveValid) {
-        return; // 驗證失敗，阻止更新
-      }
+//       // ========== 步驟 1: 呼叫 ValidateFunctionExclusive ==========
+//       // 🎯 驗證 H 和 B 是否互斥
+//       const isExclusiveValid = await validateFunctionExclusive();
+//       if (!isExclusiveValid) {
+//         return; // 驗證失敗，阻止更新
+//       }
 
-      // ========== 步驟 2: 呼叫 UpdateRoleFunctions ==========
-      // ✅ 驗證通過，執行更新
-      await updateRoleFunctions();
-    } catch (error) {
-      alertStore.show(`更正過程中發生錯誤: ${error.message}`, 'danger');
-    }
-  });
+//       // ========== 步驟 2: 呼叫 UpdateRoleFunctions ==========
+//       // ✅ 驗證通過，執行更新
+//       await updateRoleFunctions();
+//     } catch (error) {
+//       alertStore.show(`更正過程中發生錯誤: ${error.message}`, 'danger');
+//     }
+//   });
 
 const handleClear = () =>
   executeWithLoading('cmdCls', async () => {

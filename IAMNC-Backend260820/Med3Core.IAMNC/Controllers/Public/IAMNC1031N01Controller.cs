@@ -114,35 +114,36 @@ namespace Med3Core.IAMNC.Controllers.Public
             }
         }
 
-        /// <summary>
-        /// 更新角色程式功能對照
-        /// </summary>
-        /// <param name="query">角色功能對照查詢物件</param>
-        /// <returns></returns>
-        ///                     1. 驗證必填欄位
-        ///                     2. 檢查功能互斥 (H vs B)
-        ///                     3. 檢查分區權限限制
-        ///                     4. 執行資料庫更新
-        [HttpPost("update")]
-        public async Task<IActionResult> UpdateRoleFunctions([FromBody] RoleFunctionQuery query)
-        {
-            using var activity = _activitySource.StartActivity("API-IAMNC1031-UpdateRoleFunctions");
-            using (NLogHelper.Log_PushCaseScope("IAMNC1031-UpdateRoleFunctions"))
-            {
-                try
-                {
-                    var loginContext = GetLoginContext();
-                    var result = await _service.UpdateRoleFunctions(query, loginContext);
-                    return result.Success ? Ok(result) : BadRequest(result);
-                }
-                catch (Exception ex)
-                {
-                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-                    _nLogger.Error(ex, "更新角色程式功能對照失敗");
-                    return StatusCode(500, "系統錯誤，請稍後再試");
-                }
-            }
-        }
+        // 【停用】見 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明
+        // /// <summary>
+        // /// 更新角色程式功能對照
+        // /// </summary>
+        // /// <param name="query">角色功能對照查詢物件</param>
+        // /// <returns></returns>
+        // ///                     1. 驗證必填欄位
+        // ///                     2. 檢查功能互斥 (H vs B)
+        // ///                     3. 檢查分區權限限制
+        // ///                     4. 執行資料庫更新
+        // [HttpPost("update")]
+        // public async Task<IActionResult> UpdateRoleFunctions([FromBody] RoleFunctionQuery query)
+        // {
+        //     using var activity = _activitySource.StartActivity("API-IAMNC1031-UpdateRoleFunctions");
+        //     using (NLogHelper.Log_PushCaseScope("IAMNC1031-UpdateRoleFunctions"))
+        //     {
+        //         try
+        //         {
+        //             var loginContext = GetLoginContext();
+        //             var result = await _service.UpdateRoleFunctions(query, loginContext);
+        //             return result.Success ? Ok(result) : BadRequest(result);
+        //         }
+        //         catch (Exception ex)
+        //         {
+        //             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+        //             _nLogger.Error(ex, "更新角色程式功能對照失敗");
+        //             return StatusCode(500, "系統錯誤，請稍後再試");
+        //         }
+        //     }
+        // }
 
         #region 1031S02-Import Functions
         /// <summary>

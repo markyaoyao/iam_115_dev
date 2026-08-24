@@ -824,10 +824,14 @@ export const iamnc1031 = {
     return await serverApi.Get(`${prefix}/IAMNC1031N01/rolefunction/selectedfunctions`, params);
   },
 
-  // 更新角色程式功能對照
-  updateRoleFunction: async (updateData) => {
-    return await serverApi.Post(`${prefix}/IAMNC1031N01/rolefunction/update`, updateData);
-  },
+  // 【停用】舊的角色功能對照更新路徑。最終寫的是 IAMNO_REL_ROLE_FUN，
+  // 該表已無人讀取；DTO 也只有兩段鍵、無法表達單位自訂角色。
+  // 畫面上的「更正」走 updateByPermissions。
+  // 詳見後端 IAMNC1031N01Repository.UpdateRoleFunctions 的停用說明。
+  // // 更新角色程式功能對照
+  // updateRoleFunction: async (updateData) => {
+  //   return await serverApi.Post(`${prefix}/IAMNC1031N01/rolefunction/update`, updateData);
+  // },
 
   // 取得匯入初始資料 (所有角色和功能清單)
   getImportInitData: async (params) => {

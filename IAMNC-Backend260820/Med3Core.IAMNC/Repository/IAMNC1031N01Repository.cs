@@ -411,6 +411,11 @@ namespace Med3Core.IAMNC.Repository
                 {
                     await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
                     {
+                        // 刪除前先留痕（TXT_MARK='D'），刪完就 SELECT 不到了。
+                        // 範圍限這支功能，因為這個方法本來就只處理單一功能。
+                        await WriteRoleFunDataLog(conn, tran, apId, roleType, ouId, roleId, funId,
+                            null, null, LogMarkDelete, loginUserId);
+
                         var delSql = @"DELETE FROM IAMCO_ROLE_FUN_DATA
                                         WHERE AP_ID = :apId
                                           AND ROLE_TYPE = :roleType
@@ -422,6 +427,7 @@ namespace Med3Core.IAMNC.Repository
 
                         if (selected == null || selected.Count == 0)
                         {
+                            // 全部取消授權也是一次異動，上面的 D 已經記下，這裡沒有 I 要記
                             return;
                         }
 
@@ -446,6 +452,11 @@ namespace Med3Core.IAMNC.Repository
                                 loginUserId
                             }, tran);
                         }
+
+                        // 新增後留痕（TXT_MARK='I'）。前面已把這支功能的資料權限整組刪除，
+                        // 此刻主表內就只有這次新增的內容，範圍剛好。
+                        await WriteRoleFunDataLog(conn, tran, apId, roleType, ouId, roleId, funId,
+                            null, null, LogMarkInsert, loginUserId);
                     });
 
                     return true;
@@ -911,6 +922,13 @@ namespace Med3Core.IAMNC.Repository
 
                     return await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
                     {
+                        // 刪除前先留痕，記下異動前的樣子（TXT_MARK='D'）。
+                        // 順序不能顛倒——刪完就 SELECT 不到了。
+                        await WriteRoleFunLog(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
+                            null, LogMarkDelete, LoginUserId);
+                        await WriteRoleFunBtnLog(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
+                            null, null, LogMarkDelete, LoginUserId);
+
                         // 刪除現有功能
                         var deleteFunResult = await DeleteRoleFunctionsByPermissions(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId);
                         var deleteBtnResult = await DeleteRoleFunctionsButton(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId);
@@ -928,6 +946,13 @@ namespace Med3Core.IAMNC.Repository
                             var insertbtnCount = await InsertRoleFunctionsButtonByPermissions(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
                                  query.SelectedFunctionByPermissions, LoginUserId);
                             _logger.LogInformation("新增選定功能權限，成功新增={Count}筆", insertbtnCount);
+
+                            // 新增後留痕，記下異動後的樣子（TXT_MARK='I'）。
+                            // 前面已整組刪除，所以此刻主表內就只有這次新增的內容，範圍剛好。
+                            await WriteRoleFunLog(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
+                                null, LogMarkInsert, LoginUserId);
+                            await WriteRoleFunBtnLog(conn, tran, query.SystemId, query.RoleType, query.OuId, query.RoleId,
+                                null, null, LogMarkInsert, LoginUserId);
                         }
                         else
                         {
@@ -1136,142 +1161,159 @@ namespace Med3Core.IAMNC.Repository
 #endregion
 
         #region Role Function Operations
-        /// <summary>
-        /// 更新角色程式功能對照
-        /// </summary>
-        /// <param name="query">角色功能對照查詢物件</param>
-        /// <returns></returns>
-        /// 對應 VB: objQIami.IamiRelRolFunIMPORT(SystemId, roleId, dt, sd)
-        public async Task<bool> UpdateRoleFunctions(RoleFunctionQuery query, string LoginUserId)
-        {
-            using var activity = OracleDBActivitySource.StartActivity("Repository-UpdateRoleFunctions");
-            using (ScopeContext.PushProperty("UpdateRoleFunctions", "更新角色程式功能對照"))
-            {
-                try
-                {
-                    _logger.LogInformation("開始更新角色功能對照，SystemId={SystemId}, RoleId={RoleId}, 功能數={Count}",
-                        query.SystemId, query.RoleId, query.SelectedFunctions?.Count ?? 0);
+        // ───────────────────────────────────────────────────────────────────────
+        // 【停用】舊的角色功能對照更新路徑（POST rolefunction/update）
+        //
+        // 停用原因：
+        //   1. 它寫的是 IAMNO_REL_ROLE_FUN，該表已無任何地方讀取，
+        //      即使寫入成功，畫面上也看不到。
+        //   2. DTO 只有兩段鍵 (SystemId, RoleId)，無法表達單位自訂角色
+        //      （同一個 ROLE_ID 會存在於多個 OU_ID）。
+        //   3. 已無呼叫者：畫面上的「更正」走 updateByPermissions，
+        //      唯一綁到這條的 <RoleFunctionPanel> 元件本身就是註解掉的。
+        //
+        // 用註解而非刪除，是為了保留脈絡。日後若要恢復，應改寫成
+        // IAMCO_ROLE_FUN 的四段鍵模型並補上 IAMCO_ROLE_FUN_LOG 留痕；
+        // 但那會與 updateByPermissions 功能重疊，需先確認是否真的需要兩條路徑。
+        // ───────────────────────────────────────────────────────────────────────
+        // /// <summary>
+        // /// 更新角色程式功能對照
+        // /// </summary>
+        // /// <param name="query">角色功能對照查詢物件</param>
+        // /// <returns></returns>
+        // /// 對應 VB: objQIami.IamiRelRolFunIMPORT(SystemId, roleId, dt, sd)
+        // public async Task<bool> UpdateRoleFunctions(RoleFunctionQuery query, string LoginUserId)
+        // {
+        //     using var activity = OracleDBActivitySource.StartActivity("Repository-UpdateRoleFunctions");
+        //     using (ScopeContext.PushProperty("UpdateRoleFunctions", "更新角色程式功能對照"))
+        //     {
+        //         try
+        //         {
+        //             _logger.LogInformation("開始更新角色功能對照，SystemId={SystemId}, RoleId={RoleId}, 功能數={Count}",
+        //                 query.SystemId, query.RoleId, query.SelectedFunctions?.Count ?? 0);
 
-                    return await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
-                    {
-                        // 刪除現有功能
-                        var deleteResult = await DeleteRoleFunctions(conn, tran, query.SystemId, query.RoleId);
-                        _logger.LogInformation("刪除現有功能，影響行數={RowCount}", deleteResult);
+        //             return await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
+        //             {
+        //                 // 刪除現有功能
+        //                 var deleteResult = await DeleteRoleFunctions(conn, tran, query.SystemId, query.RoleId);
+        //                 _logger.LogInformation("刪除現有功能，影響行數={RowCount}", deleteResult);
 
-                        // 新增選定功能（如果有的話）
-                        if (query.SelectedFunctions != null && query.SelectedFunctions.Count > 0)
-                        {
-                            var insertCount = await InsertRoleFunctions(conn, tran, query.SystemId, query.RoleId,
-                                query.SelectedFunctions, LoginUserId);
-                            _logger.LogInformation("新增選定功能，成功新增={Count}筆", insertCount);
-                        }
-                        else
-                        {
-                            _logger.LogInformation("無選定功能，僅刪除現有功能");
-                        }
-                    });
-                }
-                catch (Exception ex)
-                {
-                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
-                    _logger.LogError(ex, "UpdateRoleFunctions error");
-                    throw;
-                }
-            }
-        }
+        //                 // 新增選定功能（如果有的話）
+        //                 if (query.SelectedFunctions != null && query.SelectedFunctions.Count > 0)
+        //                 {
+        //                     var insertCount = await InsertRoleFunctions(conn, tran, query.SystemId, query.RoleId,
+        //                         query.SelectedFunctions, LoginUserId);
+        //                     _logger.LogInformation("新增選定功能，成功新增={Count}筆", insertCount);
+        //                 }
+        //                 else
+        //                 {
+        //                     _logger.LogInformation("無選定功能，僅刪除現有功能");
+        //                 }
+        //             });
+        //         }
+        //         catch (Exception ex)
+        //         {
+        //             activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+        //             _logger.LogError(ex, "UpdateRoleFunctions error");
+        //             throw;
+        //         }
+        //     }
+        // }
 
-        /// <summary>
-        /// 刪除角色功能對照
-        /// </summary>
-        /// <param name="connection">連線物件</param>
-        /// <param name="transaction">交易物件</param>
-        /// <param name="systemId">系統代碼</param>
-        /// <param name="roleId">角色代碼</param>
-        /// <returns>影響行數</returns>
-        private async Task<int> DeleteRoleFunctions(OracleConnection connection, OracleTransaction transaction,
-            string systemId, string roleId)
-        {
-            using var activity = OracleDBActivitySource.StartActivity("OracleDB-DeleteRoleFunctions");
-            using (ScopeContext.PushProperty("DeleteRoleFunctions", "刪除角色功能對照"))
-            {
-                try
-                {
-                    var sql = @"DELETE FROM IAMNO_REL_ROLE_FUN
-                                 WHERE SYSTEM_CODE = :SystemId
-                                   AND ROLE_ID = :roleId";
+        // 【停用】僅供上方已停用的 UpdateRoleFunctions 使用
+        // /// <summary>
+        // /// 刪除角色功能對照
+        // /// </summary>
+        // /// <param name="connection">連線物件</param>
+        // /// <param name="transaction">交易物件</param>
+        // /// <param name="systemId">系統代碼</param>
+        // /// <param name="roleId">角色代碼</param>
+        // /// <returns>影響行數</returns>
+        // private async Task<int> DeleteRoleFunctions(OracleConnection connection, OracleTransaction transaction,
+        //     string systemId, string roleId)
+        // {
+        //     using var activity = OracleDBActivitySource.StartActivity("OracleDB-DeleteRoleFunctions");
+        //     using (ScopeContext.PushProperty("DeleteRoleFunctions", "刪除角色功能對照"))
+        //     {
+        //         try
+        //         {
+        //             var sql = @"DELETE FROM IAMNO_REL_ROLE_FUN
+        //                          WHERE SYSTEM_CODE = :SystemId
+        //                            AND ROLE_ID = :roleId";
 
-                    var parameters = new
-                    {
-                        systemId = systemId,
-                        roleId = roleId
-                    };
+        //             var parameters = new
+        //             {
+        //                 systemId = systemId,
+        //                 roleId = roleId
+        //             };
 
-                    var result = await connection.ExecuteAsync(sql, parameters, transaction);
-                    return result;
-                }
-                catch (Exception ex)
-                {
-                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-                    _logger.LogError(ex, "DeleteRoleFunctions 刪除失敗 Message:{Message}, Inner:{Inner}",
-                        ex.Message, ex.InnerException);
-                    throw;
-                }
-            }
-        }
+        //             var result = await connection.ExecuteAsync(sql, parameters, transaction);
+        //             return result;
+        //         }
+        //         catch (Exception ex)
+        //         {
+        //             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+        //             _logger.LogError(ex, "DeleteRoleFunctions 刪除失敗 Message:{Message}, Inner:{Inner}",
+        //                 ex.Message, ex.InnerException);
+        //             throw;
+        //         }
+        //     }
+        // }
 
-        /// <summary>
-        /// 新增角色功能對照
-        /// </summary>
-        /// <param name="connection">連線物件</param>
-        /// <param name="transaction">交易物件</param>
-        /// <param name="systemId">系統代碼</param>
-        /// <param name="roleId">角色代碼</param>
-        /// <param name="selectedFunctions">已選功能清單（格式：FUN_ID_TARGET_USER_MARK）</param>
-        /// <param name="loginUserId">操作使用者代碼</param>
-        /// <returns>新增筆數</returns>
-        private async Task<int> InsertRoleFunctions(OracleConnection connection, OracleTransaction transaction,
-            string systemId, string roleId, List<string> selectedFunctions, string loginUserId)
-        {
-            using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertRoleFunctions");
-            using (ScopeContext.PushProperty("InsertRoleFunctions", "新增角色功能對照"))
-            {
-                try
-                {
-                    var sql = @"INSERT INTO IAMNO_REL_ROLE_FUN
-                                ( SYSTEM_CODE, ROLE_ID, FUN_ID, TXT_USER_ID, TXT_DATE )
-                                VALUES
-                                ( :SystemId, :roleId, :functionId, :loginUserId, SYSDATE )";
+        // 【停用】僅供上方已停用的 UpdateRoleFunctions 使用
+        // /// <summary>
+        // /// 新增角色功能對照
+        // /// </summary>
+        // /// <param name="connection">連線物件</param>
+        // /// <param name="transaction">交易物件</param>
+        // /// <param name="systemId">系統代碼</param>
+        // /// <param name="roleId">角色代碼</param>
+        // /// <param name="selectedFunctions">已選功能清單（格式：FUN_ID_TARGET_USER_MARK）</param>
+        // /// <param name="loginUserId">操作使用者代碼</param>
+        // /// <returns>新增筆數</returns>
+        // private async Task<int> InsertRoleFunctions(OracleConnection connection, OracleTransaction transaction,
+        //     string systemId, string roleId, List<string> selectedFunctions, string loginUserId)
+        // {
+        //     using var activity = OracleDBActivitySource.StartActivity("OracleDB-InsertRoleFunctions");
+        //     using (ScopeContext.PushProperty("InsertRoleFunctions", "新增角色功能對照"))
+        //     {
+        //         try
+        //         {
+        //             var sql = @"INSERT INTO IAMNO_REL_ROLE_FUN
+        //                         ( SYSTEM_CODE, ROLE_ID, FUN_ID, TXT_USER_ID, TXT_DATE )
+        //                         VALUES
+        //                         ( :SystemId, :roleId, :functionId, :loginUserId, SYSDATE )";
 
-                    var insertCount = 0;
-                    foreach (var selectedFunction in selectedFunctions)
-                    {
-                        // 解析格式："FUN_ID_TARGET_USER_MARK" 或 "FUN_ID"
-                        // 只取 FUN_ID 部分（第一個底線之前的部分）
-                        var functionId = selectedFunction.Split('_')[0];
+        //             var insertCount = 0;
+        //             foreach (var selectedFunction in selectedFunctions)
+        //             {
+        //                 // 解析格式："FUN_ID_TARGET_USER_MARK" 或 "FUN_ID"
+        //                 // 只取 FUN_ID 部分（第一個底線之前的部分）
+        //                 var functionId = selectedFunction.Split('_')[0];
 
-                        var parameters = new
-                        {
-                            systemId = systemId,
-                            roleId = roleId,
-                            functionId = functionId,
-                            loginUserId = loginUserId
-                        };
+        //                 var parameters = new
+        //                 {
+        //                     systemId = systemId,
+        //                     roleId = roleId,
+        //                     functionId = functionId,
+        //                     loginUserId = loginUserId
+        //                 };
 
-                        await connection.ExecuteAsync(sql, parameters, transaction);
-                        insertCount++;
-                    }
+        //                 await connection.ExecuteAsync(sql, parameters, transaction);
+        //                 insertCount++;
+        //             }
 
-                    return insertCount;
-                }
-                catch (Exception ex)
-                {
-                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-                    _logger.LogError(ex, "InsertRoleFunctions 新增失敗 Message:{Message}, Inner:{Inner}",
-                        ex.Message, ex.InnerException);
-                    throw;
-                }
-            }
-        }
+        //             return insertCount;
+        //         }
+        //         catch (Exception ex)
+        //         {
+        //             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+        //             _logger.LogError(ex, "InsertRoleFunctions 新增失敗 Message:{Message}, Inner:{Inner}",
+        //                 ex.Message, ex.InnerException);
+        //             throw;
+        //         }
+        //     }
+        // }
 
         #endregion
 
@@ -1749,19 +1791,36 @@ namespace Med3Core.IAMNC.Repository
 
                         foreach (var row in rows)
                         {
-                            affected += await conn.ExecuteAsync(funSql, new
+                            // 匯入是 INSERT ... WHERE NOT EXISTS，已存在的組合不會寫入。
+                            // 留痕只記「真的寫進去的那些」——用回傳筆數判斷，
+                            // 否則重複匯入同一份檔案會在 LOG 裡留下一堆其實沒異動的紀錄。
+                            var funInserted = await conn.ExecuteAsync(funSql, new
                             {
                                 apId, roleType, ouId = row.OuId, roleId = row.RoleId,
                                 funId = row.FunId, loginUserId
                             }, tran);
+                            affected += funInserted;
+
+                            if (funInserted > 0)
+                            {
+                                await WriteRoleFunLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
+                                    row.FunId, LogMarkInsert, loginUserId);
+                            }
 
                             foreach (var btnId in row.BtnIds)
                             {
-                                affected += await conn.ExecuteAsync(btnSql, new
+                                var btnInserted = await conn.ExecuteAsync(btnSql, new
                                 {
                                     apId, roleType, ouId = row.OuId, roleId = row.RoleId,
                                     funId = row.FunId, btnId, loginUserId
                                 }, tran);
+                                affected += btnInserted;
+
+                                if (btnInserted > 0)
+                                {
+                                    await WriteRoleFunBtnLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
+                                        row.FunId, btnId, LogMarkInsert, loginUserId);
+                                }
                             }
                         }
                     }
@@ -1784,11 +1843,19 @@ namespace Med3Core.IAMNC.Repository
                         {
                             foreach (var dataType in row.DataTypes)
                             {
-                                affected += await conn.ExecuteAsync(dataSql, new
+                                var inserted = await conn.ExecuteAsync(dataSql, new
                                 {
                                     apId, roleType, ouId = row.OuId, roleId = row.RoleId,
                                     funId = row.FunId, subSys = row.SubSys, dataType, loginUserId
                                 }, tran);
+                                affected += inserted;
+
+                                // 同上：只記真的寫進去的
+                                if (inserted > 0)
+                                {
+                                    await WriteRoleFunDataLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
+                                        row.FunId, row.SubSys, dataType, LogMarkInsert, loginUserId);
+                                }
                             }
                         }
                     }
@@ -1804,5 +1871,101 @@ namespace Med3Core.IAMNC.Repository
 
         #endregion
 
+
+        #region 異動留痕（IAMCO_*_LOG）
+
+        /// <summary>
+        /// LOG 表的寫法：從主表把「現在長什麼樣」整列 SELECT 出來，補上 TXT_MARK／LOG_USER／LOG_DATE 後寫進 LOG 表。
+        /// 比照 IAMNC1030 既有作法，欄位對應規格書 doc/IAMCO_ROLE_FUN*_LOG.xlsx。
+        /// </summary>
+        /// <remarks>
+        /// TXT_MARK 依規格是 I:新增、U:更新、D:刪除。
+        /// 1031 的「更正」是整組刪掉重建，所以留下的是 D 與 I 兩批，沒有 U：
+        /// 刪除前記一批 D（異動前的樣子），新增後記一批 I（異動後的樣子），
+        /// 兩批對照就能還原這次改了什麼。匯入只新增不刪除，因此只會有 I。
+        ///
+        /// 一律在呼叫端的同一個交易內執行——LOG 與主表必須同生共死，
+        /// 否則會出現「主表改了但沒留痕」或反過來的狀況。
+        /// </remarks>
+        private const string LogMarkInsert = "I";
+        private const string LogMarkDelete = "D";
+
+        /// <summary>角色已授權功能（IAMCO_ROLE_FUN）留痕。funId 給值時只記該支功能。</summary>
+        private async Task WriteRoleFunLog(
+            OracleConnection conn, OracleTransaction tran,
+            string apId, string roleType, string ouId, string roleId, string? funId,
+            string mark, string loginUserId)
+        {
+            var sql = @"INSERT INTO IAMCO_ROLE_FUN_LOG
+                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID,
+                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER,
+                          TXT_MARK, LOG_USER, LOG_DATE )
+                        SELECT AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID,
+                               CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER,
+                               :mark, :loginUserId, SYSDATE
+                          FROM IAMCO_ROLE_FUN
+                         WHERE AP_ID = :apId
+                           AND ROLE_TYPE = :roleType
+                           AND OU_ID = :ouId
+                           AND ROLE_ID = :roleId
+                           AND (:funId IS NULL OR FUN_ID = :funId)";
+
+            await conn.ExecuteAsync(sql,
+                new { apId, roleType, ouId, roleId, funId, mark, loginUserId }, tran);
+        }
+
+        /// <summary>按鈕權限（IAMCO_ROLE_FUN_BTN）留痕</summary>
+        private async Task WriteRoleFunBtnLog(
+            OracleConnection conn, OracleTransaction tran,
+            string apId, string roleType, string ouId, string roleId, string? funId, string? btnId,
+            string mark, string loginUserId)
+        {
+            var sql = @"INSERT INTO IAMCO_ROLE_FUN_BTN_LOG
+                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, BTN_ID,
+                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER,
+                          TXT_MARK, LOG_USER, LOG_DATE )
+                        SELECT AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, BTN_ID,
+                               CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER,
+                               :mark, :loginUserId, SYSDATE
+                          FROM IAMCO_ROLE_FUN_BTN
+                         WHERE AP_ID = :apId
+                           AND ROLE_TYPE = :roleType
+                           AND OU_ID = :ouId
+                           AND ROLE_ID = :roleId
+                           AND (:funId IS NULL OR FUN_ID = :funId)
+                           AND (:btnId IS NULL OR BTN_ID = :btnId)";
+
+            await conn.ExecuteAsync(sql,
+                new { apId, roleType, ouId, roleId, funId, btnId, mark, loginUserId }, tran);
+        }
+
+        /// <summary>資料權限（IAMCO_ROLE_FUN_DATA）留痕</summary>
+        private async Task WriteRoleFunDataLog(
+            OracleConnection conn, OracleTransaction tran,
+            string apId, string roleType, string ouId, string roleId, string? funId,
+            string? subSys, string? dataType,
+            string mark, string loginUserId)
+        {
+            var sql = @"INSERT INTO IAMCO_ROLE_FUN_DATA_LOG
+                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE,
+                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER,
+                          TXT_MARK, LOG_USER, LOG_DATE )
+                        SELECT AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE,
+                               CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER,
+                               :mark, :loginUserId, SYSDATE
+                          FROM IAMCO_ROLE_FUN_DATA
+                         WHERE AP_ID = :apId
+                           AND ROLE_TYPE = :roleType
+                           AND OU_ID = :ouId
+                           AND ROLE_ID = :roleId
+                           AND (:funId IS NULL OR FUN_ID = :funId)
+                           AND (:subSys IS NULL OR SUB_SYS = :subSys)
+                           AND (:dataType IS NULL OR DATA_TYPE = :dataType)";
+
+            await conn.ExecuteAsync(sql,
+                new { apId, roleType, ouId, roleId, funId, subSys, dataType, mark, loginUserId }, tran);
+        }
+
+        #endregion
     }
 }

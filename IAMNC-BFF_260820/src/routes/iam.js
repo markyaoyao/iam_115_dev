@@ -382,11 +382,12 @@ router.get(
   iamncController.getSelectedFunctions
 );
 
-// 5. 更新角色程式功能對照 - POST /iamncapi/iamnc1031n01/rolefunction/update
-router.post(
-  "/iamnc1031n01/rolefunction/update",
-  iamncController.updateRoleFunction
-);
+// 【停用】見 iamController.updateRoleFunction 的停用說明
+// // 5. 更新角色程式功能對照 - POST /iamncapi/iamnc1031n01/rolefunction/update
+// router.post(
+//   "/iamnc1031n01/rolefunction/update",
+//   iamncController.updateRoleFunction
+// );
 
 // 7. 批次匯入角色功能對照 - 取得匯入初始資料 - GET /iamncapi/iamnc1031n01/rolefunction/import/initdata
 router.get(
