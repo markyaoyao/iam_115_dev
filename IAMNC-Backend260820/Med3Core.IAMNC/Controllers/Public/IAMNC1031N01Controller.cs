@@ -284,18 +284,18 @@ namespace Med3Core.IAMNC.Controllers.Public
         /// 前端會得到每個功能的所有按鈕權限，以及每個按鈕的 IsChecked 狀態
         /// </remarks>
         /// <summary>
-        /// 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+        /// 取得該角色所有需要資料控管功能的資料權限設定（IAMCO_ROLE_FUN_DATA）
         /// </summary>
-        /// <param name="query">角色四段鍵 + 程式功能代號</param>
+        /// <param name="query">角色四段鍵，subSys 可省略（由後端沿用既有的系統別）</param>
         [HttpPost("dataPermissions/query")]
-        public async Task<IActionResult> GetFunctionDataPermissions([FromBody] DataPermissionQuery query)
+        public async Task<IActionResult> GetRoleDataPermissions([FromBody] DataPermissionQuery query)
         {
-            using var activity = _activitySource.StartActivity("API-IAMNC1031-GetFunctionDataPermissions");
-            using (NLogHelper.Log_PushCaseScope("IAMNC1031-GetFunctionDataPermissions"))
+            using var activity = _activitySource.StartActivity("API-IAMNC1031-GetRoleDataPermissions");
+            using (NLogHelper.Log_PushCaseScope("IAMNC1031-GetRoleDataPermissions"))
             {
                 try
                 {
-                    var result = await _service.GetFunctionDataPermissions(query);
+                    var result = await _service.GetRoleDataPermissions(query);
                     return result.Success ? Ok(result) : BadRequest(result);
                 }
                 catch (Exception ex)

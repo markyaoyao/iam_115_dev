@@ -936,35 +936,34 @@ namespace Med3Core.IAMNC.Business.EF.Service
         /// - 減少不必要的資料查詢，提升效能
         /// </remarks>
         /// <summary>
-        /// 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+        /// 取得該角色所有需要資料控管功能的資料權限設定（IAMCO_ROLE_FUN_DATA）
         /// </summary>
-        public async Task<ApiResponseVM<object>> GetFunctionDataPermissions(DataPermissionQuery query)
+        /// <remarks>
+        /// 以角色為單位一次回傳。先前是由畫面逐支已授權功能各打一次 API，
+        /// 選一個角色會產生「功能數 × 2」次請求，其中大多數功能根本不需要資料控管。
+        /// FunId 在這個查詢已不需要（更新時仍然需要）。
+        /// </remarks>
+        public async Task<ApiResponseVM<object>> GetRoleDataPermissions(DataPermissionQuery query)
         {
-            using var activity = _activitySource.StartActivity("Service-GetFunctionDataPermissions");
+            using var activity = _activitySource.StartActivity("Service-GetRoleDataPermissions");
             try
             {
                 if (string.IsNullOrWhiteSpace(query.SystemId) ||
                     string.IsNullOrWhiteSpace(query.RoleType) ||
                     string.IsNullOrWhiteSpace(query.OuId) ||
-                    string.IsNullOrWhiteSpace(query.RoleId) ||
-                    string.IsNullOrWhiteSpace(query.FunId))
+                    string.IsNullOrWhiteSpace(query.RoleId))
                 {
                     return ApiResponseVM<object>.ValidationFail("必填欄位不可為空");
                 }
 
-                var result = await _repository.GetFunctionDataPermissions(
-                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId, query.SubSys);
-
-                if (result == null)
-                {
-                    return ApiResponseVM<object>.Ok("找不到該程式功能", null);
-                }
+                var result = await _repository.GetRoleDataPermissions(
+                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.SubSys);
 
                 return ApiResponseVM<object>.Ok("Success", result);
             }
             catch (Exception ex)
             {
-                _nLogger.Error(ex, "GetFunctionDataPermissions 發生例外: {0}", ex.ToString());
+                _nLogger.Error(ex, "GetRoleDataPermissions 發生例外: {0}", ex.ToString());
                 throw;
             }
         }

@@ -2935,8 +2935,8 @@ iamncController.getSelectedFunctionsByPermissions = async (req, res) => {
   }
 };
 
-// 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
-iamncController.getFunctionDataPermissions = async (req, res) => {
+// 取得該角色所有需要資料控管功能的資料權限設定（IAMCO_ROLE_FUN_DATA）
+iamncController.getRoleDataPermissions = async (req, res) => {
   try {
     return doRequest(
       "post",

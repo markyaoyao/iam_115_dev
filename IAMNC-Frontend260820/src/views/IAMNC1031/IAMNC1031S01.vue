@@ -49,10 +49,12 @@
                   角色
                 </label>
                 <div class="inline-flex-group gap-2">
+                  <!-- 下拉停用：選角色一律走下方「查詢」開啟的挑選視窗，
+                       那裡可以用關鍵字找。留著下拉是為了顯示目前選到誰。 -->
                   <BaseSelect
                     v-model="formData.roleKey"
                     :options="rolesOptions"
-                    @change="handleRoleSelect"
+                    disabled
                   />
                   <BFormInput id="inputRoleId" v-model="formData.roleId" readonly />
                 </div>
@@ -206,6 +208,12 @@
         </BTab>
       </BTabs>
     </div>
+    <RolePickerModal
+      v-model="showRolePicker"
+      :roles="pickableRoles"
+      @select="handleRolePicked"
+    />
+
     <div class="inline-flex-group d-flex justify-content-center my-4">
       <!-- <BButton variant="outline-success" @click="handleUpdate">
         <span
@@ -214,15 +222,19 @@
           role="status"
           aria-hidden="true"
         /> -->
+      <!-- queryStatus 在 handleRoleChange 載完資料後才會變成 'HasData'，
+           清除、換角色類別、未選角色時都會回到 'Init'。
+           這個旗標本來就存在且維護正確，只是先前沒有接到畫面上。 -->
       <BButton
         v-show="allowed('Update')"
         variant="outline-success"
+        :disabled="queryStatus !== 'HasData'"
         @click="updateRoleFunctionByPermissions"
       >
         <BSpinner small variant="light" class="me-1" v-if="buttonLoading.cmdUpdate" />
         更正
       </BButton>
-      <BButton variant="outline-success" @click="handleQuery" v-show="allowed('Query')">
+      <BButton variant="outline-success" @click="openRolePicker" v-show="allowed('Query')">
         <BSpinner small variant="light" class="me-1" v-if="buttonLoading.cmdQuery" />
         查詢
       </BButton>
@@ -246,6 +258,7 @@ import { ref, reactive, onMounted, onActivated, computed } from 'vue';
 import { useRouter } from 'vue-router';
 
 import RoleFunctionPanel from './RoleFunctionPanel.vue';
+import RolePickerModal from './RolePickerModal.vue';
 
 // 按鈕與區塊狀態控制
 import { useButtonLoadingState } from '../../composables/useButtonLoadingState.js';
@@ -739,12 +752,10 @@ const handleClear = () =>
   executeWithLoading('cmdCls', async () => {
     Object.assign(formData, defaultFormData);
 
-    // 清空時機 3（可選取功能）& 清空時機 4（已選取功能）：清除
-    // 清空原因：使用者點擊清除按鈕，重置所有表單與清單
-    availableFunctions.value = [];
-    selectedFunctions.value = [];
+    // 表單與下方兩個頁簽的資料一起清，否則會留著上一個角色的清單
+    resetQueryResults();
+    applyRoleTypeToRoleOptions();
 
-    queryStatus.value = 'Init';
     clearValidationErrors();
 
     // 觸發子組件清除
@@ -935,14 +946,17 @@ const handleImport = () =>
     });
   });
 
-// 查詢功能 - 跳轉到 S03 查詢頁面
-const handleQuery = () =>
-  executeWithLoading('cmdQuery', async () => {
-    // 跳轉到查詢頁面
-    await router.push({
-      name: 'IAMNC1031S03'
-    });
-  });
+// 【停用】原本「查詢」是導向 IAMNC1031S03 查詢頁。
+// 依討論改為開啟角色挑選視窗（openRolePicker），此函式不再有呼叫者。
+// IAMNC1031S03 本身未做任何更動，仍可由網址直接進入。
+// // 查詢功能 - 跳轉到 S03 查詢頁面
+// const handleQuery = () =>
+//   executeWithLoading('cmdQuery', async () => {
+//     // 跳轉到查詢頁面
+//     await router.push({
+//       name: 'IAMNC1031S03'
+//     });
+//   });
 
 // ===========================
 // 生命週期管理
@@ -1039,6 +1053,39 @@ const handleDataSubSysChange = async () => {
 };
 
 const stateCache = ref(new Map());
+
+/**
+ * 清掉所有「跟目前角色綁在一起」的查詢結果。
+ *
+ * 先前清除與換角色各自清一半而且清得不一樣：
+ *   handleClear 清的是 availableFunctions / selectedFunctions，
+ *     但那兩個屬於已註解掉的 <RoleFunctionPanel>，畫面上根本沒有在用，
+ *     於是按了清除、表單重置了，兩個頁簽的表格卻還留著上一個角色的資料。
+ *   handleRoleChange 的「未選角色」分支清了表格，卻沒清資料權限與兩個快取。
+ * 兩處共用同一個函式，才不會再出現「這裡清了、那裡沒清」。
+ *
+ * 不清 dataSubSysOptions：那是 ICMCO_CODE 的 PXX/986 共用代碼，與角色無關，
+ * 清掉只會害下次多打一次 API。rolesOptions 同理，由 applyRoleTypeToRoleOptions 重算。
+ */
+const resetQueryResults = () => {
+  displayedRecords.value = [];
+  totalCount.value = 0;
+  pageIndex.value = 1;
+
+  busCodeOptions.value = [];
+  formData.busCode = '';
+
+  dataPermFunctions.value = [];
+  formData.dataSubSys = '';
+
+  stateCache.value = new Map();
+  dbSelectedMap.value = new Map();
+
+  availableFunctions.value = [];
+  selectedFunctions.value = [];
+
+  queryStatus.value = 'Init';
+};
 
 /* ================== 同步單列到 cache（分頁切換還原關鍵） ================== */
 const syncRowToCache = (item) => {
@@ -1208,46 +1255,29 @@ const loadDataPermissions = async () => {
 
   await loadDataSubSystems();
 
-  // 只問「該角色已授權」的功能，未授權的談不上資料權限
-  const authorizedFunIds = [];
-  stateCache.value.forEach((state, funId) => {
-    if (state.functionChecked) {
-      authorizedFunIds.push(funId);
-    }
+  // 一次取回整個角色。後端用 IAMCO_ROLE_FUN JOIN IAMCO_FUN 直接篩出
+  // MGR_DATA='Y' 的功能，不需要控管的在 SQL 就排除，前端不必逐支功能各問一次。
+  const resp = await iamnc1031.getRoleDataPermissions({
+    systemId: formData.systemId,
+    roleType: formData.roleType,
+    ouId: formData.ouId,
+    roleId: formData.roleId,
+    // 首次載入不帶，由後端沿用該角色既有的系統別並回傳 effectiveSubSys，
+    // 所以不需要「先問一次拿預設值、再問第二次」
+    subSys: formData.dataSubSys || null
   });
 
-  const results = [];
-  for (const funId of authorizedFunIds) {
-    const resp = await iamnc1031.getFunctionDataPermissions({
-      systemId: formData.systemId,
-      roleType: formData.roleType,
-      ouId: formData.ouId,
-      roleId: formData.roleId,
-      funId,
-      // 首次載入時還不知道要選哪個系統別，先不帶讓後端回全部；
-      // 後端的 grantedSubSys 不受這個篩選影響，所以下面仍能算出預設值
-      subSys: formData.dataSubSys || null
-    });
+  const data = resp?.data ?? {};
+  dataPermFunctions.value = data.functions ?? [];
 
-    const d = resp?.data;
-    // 依 isDataManaged（IAMCO_FUN.MGR_DATA='Y'）決定要不要列入選單。
-    // 不能改看 dataSourceResolved——那是「來源解析得出來嗎」，是另一件事：
-    // ICMNC0601 需要控管但來源 ICMCO_DLTEMPLATE_DEF 還沒進白名單，
-    // 它仍該出現在選單裡，選到時由下方顯示原因，而不是整支功能悄悄消失。
-    if (d?.isDataManaged) {
-      results.push(d);
-    }
-  }
-
-  dataPermFunctions.value = results;
-
-  // 還沒決定系統別時（剛選好角色、或剛清除過），優先沿用該角色在 DB 裡已授予的，
-  // 沒有就退回清單第一個；決定後要再查一次，才能把資料類別限縮在該系統別底下。
+  // 系統別由後端決定；該角色還沒有任何資料權限時後端會回空字串，
+  // 這時才退回共用代碼清單的第一個。
   if (!formData.dataSubSys) {
-    const granted = results.flatMap((fn) => fn.grantedSubSys ?? []);
-    formData.dataSubSys = granted[0] ?? dataSubSysOptions.value[0]?.value ?? '';
+    formData.dataSubSys = data.effectiveSubSys || dataSubSysOptions.value[0]?.value || '';
 
-    if (formData.dataSubSys) {
+    // 後端沒有既有系統別可沿用、而我們自己挑了一個，就得再查一次把資料類別限縮住。
+    // 有既有系統別時後端已經照它篩過了，不必重查。
+    if (formData.dataSubSys && !data.effectiveSubSys) {
       await loadDataPermissions();
     }
   }
@@ -1420,14 +1450,45 @@ const handleBusCodeChange = async () => {
 // 角色的複合鍵（ROLE_TYPE|OU_ID|ROLE_ID），供下拉的 value 使用
 const makeRoleKey = (r) => `${r.roleType}|${r.ouId}|${r.roleId}`;
 
-// 由下拉選取角色：把複合鍵拆回三個欄位後，再走既有的 handleRoleChange
-const handleRoleSelect = async () => {
-  const [roleType, ouId, roleId] = (formData.roleKey || '').split('|');
-  formData.roleType = roleType || formData.roleType;
-  formData.ouId = ouId || '';
-  formData.roleId = roleId || '';
+/* ================== 角色挑選視窗 ================== */
+// 角色改由「查詢」開視窗挑選：清單筆數多的時候，下拉找不到人。
+const showRolePicker = ref(false);
+
+// 視窗裡可挑的角色，與下拉的來源一致（依目前的角色類別過濾），
+// 避免視窗挑得到、下拉卻顯示不出來。
+const pickableRoles = computed(() =>
+  allRoleList.value.filter((r) => r.roleType === formData.roleType)
+);
+
+const openRolePicker = () => {
+  if (pickableRoles.value.length === 0) {
+    alertStore.show('目前沒有可選的角色', 'warning', { blockInteraction: false });
+    return;
+  }
+  showRolePicker.value = true;
+};
+
+// 挑完角色後走的路徑與原本下拉選取完全一樣（handleRoleChange），
+// 只是入口換成視窗，下方資料的載入邏輯沒有第二套。
+const handleRolePicked = async (role) => {
+  formData.roleKey = makeRoleKey(role);
+  formData.roleType = role.roleType;
+  formData.ouId = role.ouId;
+  formData.roleId = role.roleId;
   await handleRoleChange();
 };
+
+// 【停用】原本由角色下拉的 @change 觸發。下拉已改為 disabled，
+// 選角色一律走挑選視窗的 handleRolePicked，該函式最後同樣呼叫
+// handleRoleChange，載入邏輯沒有第二套。
+// // 由下拉選取角色：把複合鍵拆回三個欄位後，再走既有的 handleRoleChange
+// const handleRoleSelect = async () => {
+//   const [roleType, ouId, roleId] = (formData.roleKey || '').split('|');
+//   formData.roleType = roleType || formData.roleType;
+//   formData.ouId = ouId || '';
+//   formData.roleId = roleId || '';
+//   await handleRoleChange();
+// };
 
 const applyRoleTypeToRoleOptions = () => {
   const matched = allRoleList.value.filter((r) => r.roleType === formData.roleType);
@@ -1483,11 +1544,7 @@ const handleRoleChange = async () => {
     if (!formData.roleId) {
       formData.roleKey = '';
       formData.ouId = '';
-      formData.busCode = '';
-      busCodeOptions.value = [];
-      displayedRecords.value = [];
-      totalCount.value = 0;
-      queryStatus.value = 'Init';
+      resetQueryResults();
       return;
     }
 

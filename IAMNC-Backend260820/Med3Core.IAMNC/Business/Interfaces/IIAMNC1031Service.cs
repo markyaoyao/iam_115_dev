@@ -26,7 +26,7 @@ namespace Med3Core.IAMNC.Business.Interfaces
         /// <summary>
         /// 查詢角色已授權功能的按鈕權限狀態（含勾選狀態）
         /// </summary>
-        Task<ApiResponseVM<object>> GetFunctionDataPermissions(DataPermissionQuery query);
+        Task<ApiResponseVM<object>> GetRoleDataPermissions(DataPermissionQuery query);
 
         /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
         Task<ApiResponseVM<object>> GetDataSubSystems();

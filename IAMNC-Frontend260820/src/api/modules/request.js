@@ -882,9 +882,10 @@ export const iamnc1031 = {
     );
   },
 
-  // 取得某支功能的資料功能權限設定（IAMCO_ROLE_FUN_DATA）
+  // 取得該角色所有需要資料控管功能的資料權限設定（IAMCO_ROLE_FUN_DATA）
   // 需帶完整的四段角色鍵 systemId / roleType / ouId / roleId
-  getFunctionDataPermissions: async (query) => {
+  // subSys 可省略，後端會沿用該角色既有的系統別並在回應裡帶回 effectiveSubSys
+  getRoleDataPermissions: async (query) => {
     return await serverApi.Post(
       `${prefix}/IAMNC1031N01/rolefunction/dataPermissions/query`,
       query

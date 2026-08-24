@@ -64,8 +64,9 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         #endregion
 
         #region 新-Import Functions(含按鈕權限)
-        Task<FunctionDataPermissionDto?> GetFunctionDataPermissions(
-            string apId, string roleType, string ouId, string roleId, string funId, string? subSys);
+        /// <summary>一次取回該角色所有需要資料控管功能的設定（取代逐支功能查詢）</summary>
+        Task<RoleDataPermissionDto> GetRoleDataPermissions(
+            string apId, string roleType, string ouId, string roleId, string? subSys);
 
         /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
         Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems();

@@ -103,6 +103,26 @@
     }
 
     /// <summary>
+    /// 一個角色所有「需要資料控管」功能的資料權限設定。
+    /// 一次回傳整個角色，畫面不必逐支功能各問一次。
+    /// </summary>
+    public class RoleDataPermissionDto
+    {
+        /// <summary>
+        /// 實際用來過濾資料類別的系統別。
+        /// 查詢時未指定的話由後端決定（沿用該角色已授予的），
+        /// 畫面拿它當「子系統代號」下拉的預設值，因此首次載入只需要一次請求。
+        /// </summary>
+        public string EffectiveSubSys { get; set; } = string.Empty;
+
+        /// <summary>該角色已授予的系統別。實務上只會有一個，理論上可能多筆故用清單。</summary>
+        public List<string> GrantedSubSys { get; set; } = new();
+
+        /// <summary>需要資料控管的功能，已依 EffectiveSubSys 過濾好可選的資料類別</summary>
+        public List<FunctionDataPermissionDto> Functions { get; set; } = new();
+    }
+
+    /// <summary>
     /// 系統別選項。來源是 ICMCO_CODE 中 SUB_SYS='PXX'、DATA_TYPE='986' 的那組代碼，
     /// 依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述「系統別=ICMCO_CODE(PXX,986)」。
     /// </summary>

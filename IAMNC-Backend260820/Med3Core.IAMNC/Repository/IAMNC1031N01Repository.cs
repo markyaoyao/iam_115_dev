@@ -264,86 +264,65 @@ namespace Med3Core.IAMNC.Repository
         }
 
         /// <summary>
-        /// 取得某支功能的資料功能權限設定（可選清單 + 該角色已授予的項目）
+        /// 取得某角色所有「需要資料控管」功能的資料權限設定。
         /// </summary>
-        public async Task<FunctionDataPermissionDto?> GetFunctionDataPermissions(
-            string apId, string roleType, string ouId, string roleId, string funId, string? subSys)
+        /// <remarks>
+        /// 一次取回整個角色，而不是讓畫面逐支功能各問一次。
+        /// 先前的作法是前端對每支已授權功能各打一次 API，選一個角色會產生
+        /// 「已授權功能數 × 2」次請求（本機是 9 支功能、18 次），其中 7 支根本
+        /// 不需要資料控管，問了也是白問。
+        ///
+        /// 這裡改成：
+        ///   1. 用 IAMCO_ROLE_FUN JOIN IAMCO_FUN 直接篩出 MGR_DATA='Y' 的功能，
+        ///      不需要控管的在 SQL 就排除掉
+        ///   2. 該角色的既有資料權限一次撈完
+        ///   3. 資料來源以來源字串為鍵做快取，多支功能共用同一個來源時只查一次
+        ///
+        /// subSys 未指定時由後端決定：優先沿用該角色已授予的系統別，
+        /// 沒有就留空。這樣畫面首次載入只要一次請求，不必先問一次拿預設值再問第二次。
+        /// </remarks>
+        public async Task<RoleDataPermissionDto> GetRoleDataPermissions(
+            string apId, string roleType, string ouId, string roleId, string? subSys)
         {
-            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetFunctionDataPermissions");
-            using (ScopeContext.PushProperty("GetFunctionDataPermissions", "取得資料功能權限"))
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetRoleDataPermissions");
+            using (ScopeContext.PushProperty("GetRoleDataPermissions", "取得角色資料權限"))
             {
                 try
                 {
-                    // 1. 讀功能的資料控管設定（IAMCO_FUN）
-                    var funSql = @"SELECT FUN_ID, FUN_NAME, MGR_DATA, RENAME_SYS, RENAME_DATA, DATA_SOURCE
-                                     FROM IAMCO_FUN
-                                    WHERE AP_ID = :apId AND FUN_ID = :funId";
-                    var funRows = await _oracleTraceHelper.ExecuteReaderAsync(
-                        funSql,
-                        new[] { new OracleParameter("apId", apId), new OracleParameter("funId", funId) },
-                        _nLogger, "GetFunctionDataPermissions-Fun");
+                    var result = new RoleDataPermissionDto();
 
-                    if (funRows.Count == 0)
+                    var roleParams = new[]
                     {
-                        return null;
-                    }
-
-                    var fun = funRows[0];
-                    var mgrData = fun["MGR_DATA"]?.ToString();
-
-                    var dto = new FunctionDataPermissionDto
-                    {
-                        FunId = fun["FUN_ID"]?.ToString() ?? funId,
-                        FunName = fun["FUN_NAME"]?.ToString() ?? string.Empty,
-                        RenameSys = string.IsNullOrWhiteSpace(fun["RENAME_SYS"]?.ToString())
-                            ? "系統別" : fun["RENAME_SYS"]!.ToString()!,
-                        RenameData = string.IsNullOrWhiteSpace(fun["RENAME_DATA"]?.ToString())
-                            ? "資料類別" : fun["RENAME_DATA"]!.ToString()!
+                        new OracleParameter("apId", apId),
+                        new OracleParameter("roleType", roleType),
+                        new OracleParameter("ouId", ouId),
+                        new OracleParameter("roleId", roleId)
                     };
 
-                    dto.IsDataManaged = string.Equals(mgrData, "Y", StringComparison.OrdinalIgnoreCase);
+                    // 1. 該角色已授權、且需要資料控管的功能
+                    var funSql = @"SELECT F.FUN_ID, F.FUN_NAME, F.RENAME_SYS, F.RENAME_DATA, F.DATA_SOURCE
+                                     FROM IAMCO_ROLE_FUN RF
+                                     JOIN IAMCO_FUN F
+                                       ON F.AP_ID = RF.AP_ID
+                                      AND F.FUN_ID = RF.FUN_ID
+                                    WHERE RF.AP_ID = :apId
+                                      AND RF.ROLE_TYPE = :roleType
+                                      AND RF.OU_ID = :ouId
+                                      AND RF.ROLE_ID = :roleId
+                                      AND F.MGR_DATA = 'Y'
+                                    ORDER BY F.FUN_ID";
 
-                    // 只有 MGR_DATA='Y' 的功能才需要設定資料權限
-                    if (!dto.IsDataManaged)
-                    {
-                        dto.DataSourceMessage = "此功能未標記為需要資料控管（IAMCO_FUN.MGR_DATA 不是 Y）";
-                        return dto;
-                    }
+                    var funRows = await _oracleTraceHelper.ExecuteReaderAsync(
+                        funSql, roleParams, _nLogger, "GetRoleDataPermissions-Functions");
 
-                    // 2. 以白名單解析資料來源
-                    var dataSource = fun["DATA_SOURCE"]?.ToString() ?? string.Empty;
-                    var matched = DataSourceWhitelist.Keys
-                        .FirstOrDefault(t => dataSource.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0);
-
-                    if (matched == null)
-                    {
-                        // 畫面上不顯示這件事（會讓使用者看到看不懂也處理不了的訊息），
-                        // 但一定要留下紀錄：這是「功能標記了要控管、卻沒有可用來源」的狀態，
-                        // 日後補白名單或補來源定義時要查得到是哪些功能、哪些角色碰到。
-                        // 結構化欄位（FunId / DataSource / RoleId）加上 NLog 內建的
-                        // LogTime、UserId、RequestPath，可直接在日誌查詢平台上撈。
-                        _logger.LogWarning(
-                            "GetFunctionDataPermissions: DATA_SOURCE 不在白名單內，資料權限設定無法提供選項。"
-                            + " ApId={ApId}, FunId={FunId}, RoleType={RoleType}, OuId={OuId}, RoleId={RoleId}, DataSource={DataSource}",
-                            apId, funId, roleType, ouId, roleId, dataSource);
-                        dto.DataSourceMessage = "此功能的資料來源尚未支援，請確認 IAMCO_FUN.DATA_SOURCE 設定";
-                        return dto;
-                    }
-
-                    dto.DataSourceResolved = true;
-
-                    // 3. 取可選清單
-                    var optionRows = await _oracleTraceHelper.ExecuteReaderAsync(
-                        DataSourceWhitelist[matched], null, _nLogger, "GetFunctionDataPermissions-Options");
-
-                    // 4. 取該角色已授予的組合（IAMCO_ROLE_FUN_DATA），四段角色鍵缺一不可
-                    var selSql = @"SELECT SUB_SYS, DATA_TYPE
+                    // 2. 該角色已授予的資料權限（所有功能一次撈完）
+                    var selSql = @"SELECT FUN_ID, SUB_SYS, DATA_TYPE
                                      FROM IAMCO_ROLE_FUN_DATA
                                     WHERE AP_ID = :apId
                                       AND ROLE_TYPE = :roleType
                                       AND OU_ID = :ouId
-                                      AND ROLE_ID = :roleId
-                                      AND FUN_ID = :funId";
+                                      AND ROLE_ID = :roleId";
+
                     var selRows = await _oracleTraceHelper.ExecuteReaderAsync(
                         selSql,
                         new[]
@@ -351,50 +330,120 @@ namespace Med3Core.IAMNC.Repository
                             new OracleParameter("apId", apId),
                             new OracleParameter("roleType", roleType),
                             new OracleParameter("ouId", ouId),
-                            new OracleParameter("roleId", roleId),
-                            new OracleParameter("funId", funId)
+                            new OracleParameter("roleId", roleId)
                         },
-                        _nLogger, "GetFunctionDataPermissions-Selected");
+                        _nLogger, "GetRoleDataPermissions-Granted");
 
                     var granted = selRows
-                        .Select(r => $"{r["SUB_SYS"]}|{r["DATA_TYPE"]}")
-                        .ToHashSet();
+                        .Select(r => $"{r["FUN_ID"]}|{r["SUB_SYS"]}|{r["DATA_TYPE"]}")
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-                    // 已授予的系統別。實務上一個角色只對應一種，畫面拿它決定預設選哪個
-                    dto.GrantedSubSys = selRows
+                    result.GrantedSubSys = selRows
                         .Select(r => r["SUB_SYS"]?.ToString() ?? string.Empty)
                         .Where(x => !string.IsNullOrEmpty(x))
                         .Distinct()
                         .ToList();
 
-                    dto.Options = optionRows.Select(r =>
-                    {
-                        var optSubSys = r["SUBSYS"]?.ToString() ?? r["SUB_SYS"]?.ToString() ?? string.Empty;
-                        var dataType = r["DATATYPE"]?.ToString() ?? r["DATA_TYPE"]?.ToString() ?? string.Empty;
-                        return new DataPermissionOptionDto
-                        {
-                            SubSys = optSubSys,
-                            DataType = dataType,
-                            DataTypeName = r["DATATYPENAME"]?.ToString() ?? r["DATA_TYPE_NAME"]?.ToString(),
-                            IsChecked = granted.Contains($"{optSubSys}|{dataType}")
-                        };
-                    })
-                    // 系統別是先選的，資料類別只列該系統別底下的。
-                    // 在記憶體篩而不是塞進 SQL，是因為白名單查詢是寫死的常數字串，
-                    // 動態串 WHERE 會讓那份「不接受外部輸入」的保證變得不好驗證。
-                    .Where(o => string.IsNullOrEmpty(subSys) ||
-                                string.Equals(o.SubSys, subSys, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                    // 實務上一個角色只對應一種系統別，所以沿用既有的即可
+                    result.EffectiveSubSys = string.IsNullOrWhiteSpace(subSys)
+                        ? result.GrantedSubSys.FirstOrDefault() ?? string.Empty
+                        : subSys;
 
-                    return dto;
+                    // 3. 逐支功能組裝選項；同一個資料來源只查一次
+                    var sourceCache = new Dictionary<string, List<DataPermissionOptionDto>?>(
+                        StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var row in funRows)
+                    {
+                        var funId = row["FUN_ID"]?.ToString() ?? string.Empty;
+                        var dataSource = row["DATA_SOURCE"]?.ToString() ?? string.Empty;
+
+                        var dto = new FunctionDataPermissionDto
+                        {
+                            FunId = funId,
+                            FunName = row["FUN_NAME"]?.ToString() ?? string.Empty,
+                            RenameSys = string.IsNullOrWhiteSpace(row["RENAME_SYS"]?.ToString())
+                                ? "系統別" : row["RENAME_SYS"]!.ToString()!,
+                            RenameData = string.IsNullOrWhiteSpace(row["RENAME_DATA"]?.ToString())
+                                ? "資料類別" : row["RENAME_DATA"]!.ToString()!,
+                            IsDataManaged = true,   // SQL 已篩過 MGR_DATA='Y'
+                            GrantedSubSys = result.GrantedSubSys
+                        };
+
+                        if (!sourceCache.TryGetValue(dataSource, out var allOptions))
+                        {
+                            allOptions = await LoadDataSourceOptions(dataSource, funId);
+                            sourceCache[dataSource] = allOptions;
+                        }
+
+                        if (allOptions == null)
+                        {
+                            dto.DataSourceMessage = "此功能的資料來源尚未支援，請確認 IAMCO_FUN.DATA_SOURCE 設定";
+                            result.Functions.Add(dto);
+                            continue;
+                        }
+
+                        dto.DataSourceResolved = true;
+                        dto.Options = allOptions
+                            .Where(o => string.IsNullOrEmpty(result.EffectiveSubSys) ||
+                                        string.Equals(o.SubSys, result.EffectiveSubSys,
+                                                      StringComparison.OrdinalIgnoreCase))
+                            .Select(o => new DataPermissionOptionDto
+                            {
+                                SubSys = o.SubSys,
+                                DataType = o.DataType,
+                                DataTypeName = o.DataTypeName,
+                                IsChecked = granted.Contains($"{funId}|{o.SubSys}|{o.DataType}")
+                            })
+                            .ToList();
+
+                        result.Functions.Add(dto);
+                    }
+
+                    return result;
                 }
                 catch (Exception ex)
                 {
                     activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
-                    _logger.LogError(ex, $"GetFunctionDataPermissions 讀取失敗 Message:{ex}, Inner:{ex.InnerException}");
+                    _logger.LogError(ex, "GetRoleDataPermissions 發生例外: {Error}", ex.ToString());
                     throw;
                 }
             }
+        }
+
+        /// <summary>
+        /// 依白名單解析資料來源並取回全部可選項目；來源認不出來時回 null。
+        /// </summary>
+        /// <remarks>
+        /// DATA_SOURCE 由 IAMNC1020 畫面自由輸入，直接執行等同 SQL injection，
+        /// 因此只從中認出來源資料表名稱、對應到本檔寫死的查詢。
+        /// </remarks>
+        private async Task<List<DataPermissionOptionDto>?> LoadDataSourceOptions(string dataSource, string funId)
+        {
+            var matched = DataSourceWhitelist.Keys
+                .FirstOrDefault(t => (dataSource ?? string.Empty)
+                    .IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0);
+
+            if (matched == null)
+            {
+                // 畫面上不顯示這件事（使用者看到也處理不了），但一定要留紀錄：
+                // 這是「功能標記了要控管、卻沒有可用來源」的狀態，日後補白名單時要查得到。
+                _logger.LogWarning(
+                    "GetRoleDataPermissions: DATA_SOURCE 不在白名單內，資料權限設定無法提供選項。"
+                    + " FunId={FunId}, DataSource={DataSource}",
+                    funId, dataSource);
+                return null;
+            }
+
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                DataSourceWhitelist[matched], null, _nLogger, "GetRoleDataPermissions-Options");
+
+            return rows.Select(r => new DataPermissionOptionDto
+            {
+                SubSys = r["SUBSYS"]?.ToString() ?? r["SUB_SYS"]?.ToString() ?? string.Empty,
+                DataType = r["DATATYPE"]?.ToString() ?? r["DATA_TYPE"]?.ToString() ?? string.Empty,
+                DataTypeName = r["DATATYPENAME"]?.ToString() ?? r["DATA_TYPE_NAME"]?.ToString()
+            }).ToList();
         }
 
         /// <summary>

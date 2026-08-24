@@ -349,7 +349,7 @@ router.get(
 //    與按鈕功能權限是不同的設定方式，畫面上分頁簽處理
 router.post(
   "/iamnc1031n01/rolefunction/dataPermissions/query",
-  iamncController.getFunctionDataPermissions
+  iamncController.getRoleDataPermissions
 );
 router.post(
   "/iamnc1031n01/rolefunction/dataPermissions/update",
