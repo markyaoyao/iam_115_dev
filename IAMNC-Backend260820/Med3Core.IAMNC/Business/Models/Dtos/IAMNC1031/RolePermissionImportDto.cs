@@ -3,24 +3,14 @@ using System.Collections.Generic;
 namespace Med3Core.IAMNC.Business.Models.Dtos.IAMNC1031
 {
     /// <summary>
-    /// IAMNC1031 匯入的種類。兩種格式的欄位與寫入的資料表都不同，
-    /// 不共用一份解析邏輯，避免用欄位數去猜使用者想匯入什麼。
-    /// </summary>
-    public static class RolePermissionImportType
-    {
-        /// <summary>按鈕功能設定 → IAMCO_ROLE_FUN + IAMCO_ROLE_FUN_BTN</summary>
-        public const string Button = "BUTTON";
-
-        /// <summary>資料權限設定 → IAMCO_ROLE_FUN_DATA</summary>
-        public const string Data = "DATA";
-    }
-
-    /// <summary>
-    /// CSV 解析後的一列。兩種格式共用這個型別，各自只填用得到的欄位。
+    /// 匯入檔解析後的一列。三個工作表共用這個型別，各自只填用得到的欄位。
     /// </summary>
     public class RolePermissionImportRowDto
     {
-        /// <summary>CSV 的實際列號，錯誤訊息要指得出是第幾列</summary>
+        /// <summary>哪一張工作表，錯誤訊息要指得出來（例：第 2 張工作表（角色按鈕功能））</summary>
+        public string SheetLabel { get; set; } = string.Empty;
+
+        /// <summary>在該工作表中的實際列號，與使用者在 Excel 看到的列號一致</summary>
         public int RowNumber { get; set; }
 
         public string ApId { get; set; } = string.Empty;

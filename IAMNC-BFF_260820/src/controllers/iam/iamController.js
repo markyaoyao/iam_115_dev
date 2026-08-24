@@ -2965,9 +2965,8 @@ iamncController.updateFunctionDataPermissions = async (req, res) => {
   }
 };
 
-// 匯入角色權限（按鈕功能／資料權限兩種格式）
-// 與第 8 點的舊匯入分開：格式不同、寫入的資料表也不同，
-// 這裡多帶一個 ImportType 讓後端知道要用哪一種格式解析。
+// 匯入角色權限（單一 xlsx，三個工作表分別對應三張權限表）
+// 與第 8 點的舊匯入分開：格式不同、寫入的資料表也不同。
 iamncController.importRolePermissions = async (req, res) => {
   try {
     const file = req.files && req.files.length > 0 ? req.files[0] : null;
@@ -2985,7 +2984,6 @@ iamncController.importRolePermissions = async (req, res) => {
     });
 
     const systemId = req.body.SystemId || req.body.systemId;
-    const importType = req.body.ImportType || req.body.importType;
     const clientIpAddr = req.body.ClientIpAddr || req.body.clientIpAddr;
     const fileName = req.body.FileName || req.body.fileName || file.originalname;
 
@@ -2998,7 +2996,6 @@ iamncController.importRolePermissions = async (req, res) => {
 
     formData.append("SystemId", systemId);
     formData.append("FileName", fileName);
-    if (importType) formData.append("ImportType", importType);
     if (clientIpAddr) formData.append("ClientIpAddr", clientIpAddr);
 
     const url = buildUrl("/iamnc1031n01/rolefunction/permissions/import");
@@ -3017,20 +3014,22 @@ iamncController.importRolePermissions = async (req, res) => {
   }
 };
 
-// 取得系統別清單（資料權限設定的上方選單）
-iamncController.getDataSubSystems = async (req, res) => {
-  try {
-    return doRequest(
-      "post",
-      buildUrl("/iamnc1031n01/rolefunction/dataPermissions/subSystems"),
-      req.body,
-      res,
-      req
-    );
-  } catch (error) {
-    return handleErr(error, res);
-  }
-};
+// 【停用】資料權限設定改以功能代號導覽後不再需要系統別清單。
+// 詳見後端 IAMNC1031N01Repository.GetDataSubSystems 的停用說明。
+// // 取得系統別清單（資料權限設定的上方選單）
+// iamncController.getDataSubSystems = async (req, res) => {
+//   try {
+//     return doRequest(
+//       "post",
+//       buildUrl("/iamnc1031n01/rolefunction/dataPermissions/subSystems"),
+//       req.body,
+//       res,
+//       req
+//     );
+//   } catch (error) {
+//     return handleErr(error, res);
+//   }
+// };
 
 iamncController.updateByPermissions = async (req, res) => {
   try {

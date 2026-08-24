@@ -154,57 +154,77 @@
         </BTab>
 
         <BTab title="資料權限設定">
-          <!-- 規格書 doc/IAMCO_FUN.xlsx 的 DATA_SOURCE 資料描述欄寫明：
-                 系統別=ICMCO_CODE(PXX,986)
-                 ICMNC0130=ICMCO_CODETYPE、ICMNC0601=ICMCO_DLTEMPLATE_DEF
-               也就是系統別是一份與功能無關的共用代碼，資料類別才是逐功能不同。
-               所以上方先選系統別（一個角色只對應一種），下方各功能各自列出
-               該系統別底下可操作的資料類別。 -->
+          <!-- 導覽軸是功能代號，不是系統別。
+               依匯入範本：一個角色會有多支需要資料控管的功能
+               （ICMNC0130S01 代碼資料作業、ICMNC0601S01 檔案下載範本定義作業），
+               但系統別是固定的——兩支都是 IAM。用固定值當導覽沒有意義，
+               所以上方切功能，系統別退成表格裡的一欄。
+               資料來源是 IAMCO_ROLE_FUN_DATA，內容由匯入建立。 -->
           <div class="form-pair">
-            <label class="pair-label is-required">子系統代號</label>
+            <label class="pair-label is-required">功能代號</label>
             <BaseSelect
-              v-model="formData.dataSubSys"
-              :options="dataSubSysOptions"
-              :disabled="!formData.roleId || dataSubSysOptions.length === 0"
-              @change="handleDataSubSysChange"
+              v-model="formData.dataFunId"
+              :options="dataPermFunOptions"
+              :disabled="!formData.roleId || dataPermFunOptions.length === 0"
             />
           </div>
 
           <div v-if="!formData.roleId" class="text-muted">請先選擇角色。</div>
 
-          <div v-else-if="displayedDataPermFunctions.length === 0" class="text-muted">
+          <div v-else-if="dataPermFunOptions.length === 0" class="text-muted">
             此角色目前沒有可設定的資料權限。
           </div>
 
-          <!-- 一個系統別的設定會套用到每一支需要控管的功能上，但資料類別的清單
-               是各功能自己的來源（ICMNC0130 來自 ICMCO_CODETYPE、
-               ICMNC0601 來自 ICMCO_DLTEMPLATE_DEF），內容不同，所以分開列。 -->
-          <div v-for="fn in displayedDataPermFunctions" :key="fn.funId" class="mb-4">
-            <div class="fw-bold mb-2">{{ fn.funId }}　{{ fn.funName }}</div>
-
-            <div v-if="!fn.options || fn.options.length === 0" class="text-muted">
-              此系統別底下沒有可設定的{{ fn.renameData }}。
+          <template v-else-if="selectedDataPermFunction">
+            <div
+              v-if="!selectedDataPermFunction.options || selectedDataPermFunction.options.length === 0"
+              class="text-muted"
+            >
+              此功能沒有可設定的{{ selectedDataPermFunction.renameData }}。
             </div>
 
-            <table v-else class="table table-sm table-bordered mb-0">
+            <template v-else>
+              <!-- 一個角色只能對應一種系統別。這裡直接把其他系統別的勾選框鎖住，
+                   而不是讓使用者勾完、按了更正才被後端擋下來。 -->
+              <div v-if="lockedSubSys" class="text-muted small mb-2">
+                此角色的系統別為
+                <strong>{{ lockedSubSys }}</strong>，其他系統別的資料類別無法選取
+                （一個角色只能對應一種系統別）。
+              </div>
+
+              <!-- 切換功能只是換掉顯示的表，勾選狀態留在 dataPermFunctions 裡，
+                   所以改了 A 功能再切到 B 功能按更正，A 的修改仍會一起送出 -->
+              <table class="table table-sm table-bordered mb-0">
               <thead>
                 <tr>
                   <th class="text-center" style="width: 6rem">授權</th>
-                  <th class="text-center">{{ fn.renameData }}</th>
+                  <th class="text-center">{{ selectedDataPermFunction.renameSys }}</th>
+                  <th class="text-center">{{ selectedDataPermFunction.renameData }}</th>
                   <th class="text-center">名稱</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="opt in fn.options" :key="opt.subSys + '|' + opt.dataType">
+                <tr
+                  v-for="opt in selectedDataPermFunction.options"
+                  :key="opt.subSys + '|' + opt.dataType"
+                >
                   <td class="text-center">
-                    <input type="checkbox" v-model="opt.isChecked" />
+                    <input
+                      type="checkbox"
+                      v-model="opt.isChecked"
+                      :disabled="isSubSysLocked(opt.subSys)"
+                    />
+                  </td>
+                  <td class="text-center" :class="{ 'text-muted': isSubSysLocked(opt.subSys) }">
+                    {{ opt.subSys }}
                   </td>
                   <td class="text-center">{{ opt.dataType }}</td>
                   <td>{{ opt.dataTypeName }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
+          </template>
         </BTab>
       </BTabs>
     </div>
@@ -327,7 +347,7 @@ const defaultFormData = {
   roleKey: '', // 角色下拉的複合鍵 ROLE_TYPE|OU_ID|ROLE_ID
   ouId: '', // 組織單位，與 roleType 共同構成角色鍵
   busCode: '', // 子系統代號，選完角色後才帶入
-  dataSubSys: '', // 資料權限設定的系統別（IAMCO_ROLE_FUN_DATA.SUB_SYS），選完角色後才帶入
+  dataFunId: '', // 資料權限設定目前檢視的功能代號，選完角色後才帶入
   firstFolderId: '' // 首層目錄預設為空
 };
 
@@ -1025,32 +1045,37 @@ const dataPermFunctions = ref([]);
 // 畫面只列出資料來源解析得出來的功能。
 // 「標記了要控管、但來源不支援」的功能（目前是 ICMNC0601，來源
 // ICMCO_DLTEMPLATE_DEF 還沒有欄位定義）在畫面上不顯示——顯示了使用者也處理不了。
-// 這件事不會就此消失：後端在解析不出來源時會寫一筆 Warning，
-// 帶 ApId / FunId / RoleType / OuId / RoleId / DataSource 等結構化欄位，
-// 日後要補白名單或補來源定義時，可直接從日誌查詢平台撈出是哪些功能、哪些角色碰到。
+// 這件事不會就此消失：後端在解析不出來源時會寫一筆 Warning，帶結構化欄位，
+// 日後要補白名單時可從日誌查詢平台撈出是哪些功能、哪些角色碰到。
 // 仍保留在 dataPermFunctions 裡（沒有濾掉），因為儲存時要據此略過，不能誤刪既有資料。
 const displayedDataPermFunctions = computed(() =>
   dataPermFunctions.value.filter((fn) => fn.dataSourceResolved)
 );
 
-// 系統別下拉。來源是 ICMCO_CODE 的 PXX/986 代碼組，與功能無關
-const dataSubSysOptions = ref([]);
+// 功能代號下拉。標籤沿用「代號　名稱」寫法，方便與上方的功能清單對照。
+const dataPermFunOptions = computed(() =>
+  displayedDataPermFunctions.value.map((fn) => ({
+    value: fn.funId,
+    label: `${fn.funId}　${fn.funName}`
+  }))
+);
 
-const loadDataSubSystems = async () => {
-  if (dataSubSysOptions.value.length > 0) return; // 共用代碼，取一次就好
+const selectedDataPermFunction = computed(() =>
+  dataPermFunctions.value.find((fn) => fn.funId === formData.dataFunId)
+);
 
-  const resp = await iamnc1031.getDataSubSystems();
-  dataSubSysOptions.value = (resp?.data ?? []).map((x) => ({
-    value: x.code,
-    label: x.codeName ? `${x.code}　${x.codeName}` : x.code
-  }));
-};
+// 一個角色只能對應一種系統別。只要這個角色在任何一支功能上已經勾了某個系統別，
+// 其餘系統別就鎖住——包含這次剛勾的，所以是即時的，不必等按下更正才知道。
+// 全部取消勾選時解除鎖定，使用者才有辦法換系統別。
+const lockedSubSys = computed(() => {
+  for (const fn of dataPermFunctions.value) {
+    const hit = (fn.options ?? []).find((o) => o.isChecked);
+    if (hit) return hit.subSys;
+  }
+  return '';
+});
 
-// 換系統別等於整組重選：重查後勾選狀態會回到該系統別在 DB 的實際內容。
-// 這是刻意的——一個角色只對應一種系統別，舊系統別的勾選本來就不該被帶著走。
-const handleDataSubSysChange = async () => {
-  await loadDataPermissions();
-};
+const isSubSysLocked = (subSys) => !!lockedSubSys.value && subSys !== lockedSubSys.value;
 
 const stateCache = ref(new Map());
 
@@ -1064,8 +1089,7 @@ const stateCache = ref(new Map());
  *   handleRoleChange 的「未選角色」分支清了表格，卻沒清資料權限與兩個快取。
  * 兩處共用同一個函式，才不會再出現「這裡清了、那裡沒清」。
  *
- * 不清 dataSubSysOptions：那是 ICMCO_CODE 的 PXX/986 共用代碼，與角色無關，
- * 清掉只會害下次多打一次 API。rolesOptions 同理，由 applyRoleTypeToRoleOptions 重算。
+ * 不清 rolesOptions：由 applyRoleTypeToRoleOptions 重算。
  */
 const resetQueryResults = () => {
   displayedRecords.value = [];
@@ -1076,7 +1100,7 @@ const resetQueryResults = () => {
   formData.busCode = '';
 
   dataPermFunctions.value = [];
-  formData.dataSubSys = '';
+  formData.dataFunId = '';
 
   stateCache.value = new Map();
   dbSelectedMap.value = new Map();
@@ -1243,43 +1267,29 @@ const functionsQuery = async () => {
 
 let isRefreshing = false; // ✅ 防止重複呼叫
 
-// 載入資料權限設定：對每一支「已授權且需要資料控管」的功能各查一次。
-// 是否需要控管由後端依 IAMCO_FUN.MGR_DATA 判斷，前端不自行預判。
+// 載入資料權限設定。一次取回整個角色：後端用 IAMCO_ROLE_FUN JOIN IAMCO_FUN
+// 直接篩出 MGR_DATA='Y' 的功能，不需要控管的在 SQL 就排除，
+// 前端不必逐支功能各問一次。是否需要控管由後端判斷，前端不自行預判。
 const loadDataPermissions = async () => {
   dataPermFunctions.value = [];
 
   if (!formData.roleId || !formData.roleType || !formData.ouId) {
-    formData.dataSubSys = '';
+    formData.dataFunId = '';
     return;
   }
 
-  await loadDataSubSystems();
-
-  // 一次取回整個角色。後端用 IAMCO_ROLE_FUN JOIN IAMCO_FUN 直接篩出
-  // MGR_DATA='Y' 的功能，不需要控管的在 SQL 就排除，前端不必逐支功能各問一次。
   const resp = await iamnc1031.getRoleDataPermissions({
     systemId: formData.systemId,
     roleType: formData.roleType,
     ouId: formData.ouId,
-    roleId: formData.roleId,
-    // 首次載入不帶，由後端沿用該角色既有的系統別並回傳 effectiveSubSys，
-    // 所以不需要「先問一次拿預設值、再問第二次」
-    subSys: formData.dataSubSys || null
+    roleId: formData.roleId
   });
 
-  const data = resp?.data ?? {};
-  dataPermFunctions.value = data.functions ?? [];
+  dataPermFunctions.value = resp?.data?.functions ?? [];
 
-  // 系統別由後端決定；該角色還沒有任何資料權限時後端會回空字串，
-  // 這時才退回共用代碼清單的第一個。
-  if (!formData.dataSubSys) {
-    formData.dataSubSys = data.effectiveSubSys || dataSubSysOptions.value[0]?.value || '';
-
-    // 後端沒有既有系統別可沿用、而我們自己挑了一個，就得再查一次把資料類別限縮住。
-    // 有既有系統別時後端已經照它篩過了，不必重查。
-    if (formData.dataSubSys && !data.effectiveSubSys) {
-      await loadDataPermissions();
-    }
+  // 目前選的功能若不在清單裡（換角色、清除過），退回第一個可顯示的功能
+  if (!dataPermFunOptions.value.some((o) => o.value === formData.dataFunId)) {
+    formData.dataFunId = dataPermFunOptions.value[0]?.value ?? '';
   }
 };
 

@@ -29,7 +29,8 @@ namespace Med3Core.IAMNC.Business.Interfaces
         Task<ApiResponseVM<object>> GetRoleDataPermissions(DataPermissionQuery query);
 
         /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
-        Task<ApiResponseVM<object>> GetDataSubSystems();
+        // 【停用】見 IAMNC1031N01Repository.GetDataSubSystems 的停用說明
+        // Task<ApiResponseVM<object>> GetDataSubSystems();
 
         /// <summary>匯入角色權限（按鈕功能／資料權限兩種格式，全有全無）</summary>
         Task<ApiResponseVM<RolePermissionImportResultDto>> ImportRolePermissions(

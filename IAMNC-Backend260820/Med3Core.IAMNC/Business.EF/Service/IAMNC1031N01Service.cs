@@ -1,3 +1,4 @@
+using Med3Core.IAMNC.Business.Helper;
 using Med3Core.IAMNC.Business.Interfaces;
 using Med3Core.IAMNC.Business.Models.Common;
 using Med3Core.IAMNC.Business.Models.Dtos;
@@ -957,7 +958,7 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 }
 
                 var result = await _repository.GetRoleDataPermissions(
-                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.SubSys);
+                    query.SystemId, query.RoleType, query.OuId, query.RoleId);
 
                 return ApiResponseVM<object>.Ok("Success", result);
             }
@@ -968,23 +969,24 @@ namespace Med3Core.IAMNC.Business.EF.Service
             }
         }
 
-        /// <summary>
-        /// 取得系統別清單（資料權限設定的上方選單）
-        /// </summary>
-        public async Task<ApiResponseVM<object>> GetDataSubSystems()
-        {
-            using var activity = _activitySource.StartActivity("Service-GetDataSubSystems");
-            try
-            {
-                var result = await _repository.GetDataSubSystems();
-                return ApiResponseVM<object>.Ok("Success", result);
-            }
-            catch (Exception ex)
-            {
-                _nLogger.Error(ex, "GetDataSubSystems 發生例外: {0}", ex.ToString());
-                throw;
-            }
-        }
+        // 【停用】見 IAMNC1031N01Repository.GetDataSubSystems 的停用說明
+        // /// <summary>
+        // /// 取得系統別清單（資料權限設定的上方選單）
+        // /// </summary>
+        // public async Task<ApiResponseVM<object>> GetDataSubSystems()
+        // {
+        //     using var activity = _activitySource.StartActivity("Service-GetDataSubSystems");
+        //     try
+        //     {
+        //         var result = await _repository.GetDataSubSystems();
+        //         return ApiResponseVM<object>.Ok("Success", result);
+        //     }
+        //     catch (Exception ex)
+        //     {
+        //         _nLogger.Error(ex, "GetDataSubSystems 發生例外: {0}", ex.ToString());
+        //         throw;
+        //     }
+        // }
 
         /// <summary>
         /// 更新某支功能的資料功能權限
@@ -1004,6 +1006,15 @@ namespace Med3Core.IAMNC.Business.EF.Service
                     return ApiResponseVM<object>.ValidationFail("必填欄位不可為空");
                 }
 
+                // 一個角色只能對應一種系統別。匯入時有擋，畫面上也要擋——
+                // 資料權限頁簽會列出所有系統別的資料類別，不擋的話使用者可以跨系統別勾選，
+                // 存下去就會產生一個橫跨兩種系統別的角色。
+                var validationError = await ValidateSingleSubSysPerRole(query);
+                if (validationError != null)
+                {
+                    return ApiResponseVM<object>.ValidationFail(validationError);
+                }
+
                 await _repository.UpdateFunctionDataPermissions(
                     query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId,
                     query.SelectedDataPermissions, loginUserId);
@@ -1015,6 +1026,46 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 _nLogger.Error(ex, "UpdateFunctionDataPermissions 發生例外: {0}", ex.ToString());
                 throw;
             }
+        }
+
+        /// <summary>
+        /// 檢查存檔後這個角色是否仍然只對應一種系統別；沒問題回 null，有問題回錯誤訊息。
+        /// </summary>
+        /// <remarks>
+        /// 這次更新會把該功能的資料權限整組取代，所以「存檔後的系統別」＝
+        /// 這次送上來的系統別 ∪ 該角色在其他功能上已授予的系統別。
+        /// </remarks>
+        private async Task<string?> ValidateSingleSubSysPerRole(DataPermissionQuery query)
+        {
+            var incoming = (query.SelectedDataPermissions ?? new())
+                .Select(x => x.SubSys ?? string.Empty)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (incoming.Count > 1)
+            {
+                return $"一個角色只能對應一種系統別，這次選取跨了 {string.Join("、", incoming)}，請只保留其中一種";
+            }
+
+            if (incoming.Count == 0)
+            {
+                return null; // 全部取消授權，不會造成跨系統別
+            }
+
+            var others = (await _repository.GetRoleGrantedSubSys(
+                    query.SystemId, query.RoleType, query.OuId, query.RoleId, query.FunId))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var conflict = others
+                .Where(x => !string.Equals(x, incoming[0], StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            return conflict.Count == 0
+                ? null
+                : $"此角色在其他功能已設定系統別「{string.Join("、", conflict)}」，" +
+                  $"與這次選取的「{incoming[0]}」不同。一個角色只能對應一種系統別";
         }
 
         public async Task<ApiResponseVM<object>> QueryRoleAuthorizedFunctionsWithButtonState(GetFunctionsQuery query, string loginBranchCode)
@@ -1542,20 +1593,43 @@ namespace Med3Core.IAMNC.Business.EF.Service
         }
         #endregion
 
-        #region IAMNC1031 匯入（IAMCO_* 資料模型）
+        #region IAMNC1031 匯入（單一 xlsx，三個工作表）
 
-        /// <summary>CSV 只帶角色代號，角色類別固定為系統預設角色</summary>
+        /// <summary>CSV/Excel 只帶角色代號，角色類別固定為系統預設角色</summary>
         private const string ImportRoleType = "1";
 
         /// <summary>比照 1020 的匯入範本體例：第 1 列說明、第 2 列標題、第 3 列範例，第 4 列起才是資料</summary>
-        private const int ImportDataStartLine = 4;
+        private const int ImportDataStartRow = 4;
+
+        /// <summary>標題列（第 2 列）在各工作表應有的欄位，用來確認使用者沒有把工作表順序調換</summary>
+        private static readonly string[][] ImportSheetHeaders =
+        {
+            new[] { "應用系統代號", "角色代號", "程式功能代號" },
+            new[] { "應用系統代號", "角色代號", "程式功能代號", "按鈕代號" },
+            new[] { "應用系統代號", "角色代號", "程式功能代號", "系統別", "資料類別" }
+        };
+
+        private static readonly string[] ImportSheetPurposes =
+        {
+            "角色對應功能",
+            "角色按鈕功能",
+            "角色資料權限"
+        };
 
         /// <summary>
-        /// 匯入角色權限。按鈕功能與資料權限是兩種格式，由 ImportType 決定。
+        /// 匯入角色權限。一個 xlsx、三個工作表，分別對應三張權限表。
         /// </summary>
         /// <remarks>
-        /// 全有全無：先把整份檔案驗證完、蒐集所有錯誤；只要有一筆不通過就完全不寫入，
-        /// 資料庫不會有任何新增、修改或刪除。驗證全數通過才進交易一次寫完。
+        /// 三個工作表與資料表是一對一的：
+        ///   第 1 張 角色對應功能  → IAMCO_ROLE_FUN
+        ///   第 2 張 角色按鈕功能  → IAMCO_ROLE_FUN_BTN
+        ///   第 3 張 角色資料權限  → IAMCO_ROLE_FUN_DATA
+        ///
+        /// 全有全無：先把三張表全部驗完、蒐集所有錯誤，只要有一筆不通過就完全不寫入，
+        /// 資料庫不會有任何新增、修改或刪除。驗證全數通過才進同一個交易一次寫完。
+        /// 因為是同一個交易，第 2、3 張表可以依賴第 1 張表當次要建立的功能授權，
+        /// 不必像先前拆成兩個檔案那樣得先匯一次、再匯一次。
+        ///
         /// 寫入語意是只新增不刪除：檔案沒提到的既有設定一律保留。
         /// </remarks>
         public async Task<ApiResponseVM<RolePermissionImportResultDto>> ImportRolePermissions(
@@ -1564,11 +1638,6 @@ namespace Med3Core.IAMNC.Business.EF.Service
             using var activity = _activitySource.StartActivity("Service-ImportRolePermissions");
             try
             {
-                var importType = string.Equals(query.ImportType, RolePermissionImportType.Data,
-                                     StringComparison.OrdinalIgnoreCase)
-                    ? RolePermissionImportType.Data
-                    : RolePermissionImportType.Button;
-
                 var result = new RolePermissionImportResultDto();
 
                 if (string.IsNullOrWhiteSpace(query.SystemId))
@@ -1579,39 +1648,57 @@ namespace Med3Core.IAMNC.Business.EF.Service
 
                 if (query.FileContent == null || query.FileContent.Length == 0)
                 {
-                    result.Errors.Add("請選擇 CSV 檔");
+                    result.Errors.Add("請選擇匯入檔");
                     return BuildImportValidationFail(result);
                 }
 
-                if (!query.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                if (!query.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
                 {
-                    result.Errors.Add("匯入檔案副檔名不是 csv，更正後再重新執行匯入處理");
+                    result.Errors.Add("匯入檔案副檔名不是 xlsx，更正後再重新執行匯入處理");
                     return BuildImportValidationFail(result);
                 }
 
-                string csvText;
-                using (var reader = new StreamReader(query.FileContent.OpenReadStream(), Encoding.UTF8, true))
+                List<XlsxReader.Sheet> sheets;
+                try
                 {
-                    csvText = await reader.ReadToEndAsync();
+                    using var stream = query.FileContent.OpenReadStream();
+                    sheets = XlsxReader.Read(stream);
+                }
+                catch (Exception ex)
+                {
+                    _nLogger.Warn(ex, "匯入檔解析失敗 FileName={0}", query.FileName);
+                    result.Errors.Add("檔案無法解析，請確認是未加密的 Excel 活頁簿（.xlsx）");
+                    return BuildImportValidationFail(result);
                 }
 
-                // ---------- 1. 解析 ----------
-                var rows = ParseRolePermissionCsv(csvText, importType, result.Errors);
-                result.TotalRows = rows.Count;
+                if (sheets.Count < ImportSheetHeaders.Length)
+                {
+                    result.Errors.Add(
+                        $"活頁簿只有 {sheets.Count} 個工作表，應為 {ImportSheetHeaders.Length} 個" +
+                        $"（{string.Join("、", ImportSheetPurposes)}），請使用最新的匯入範本");
+                    return BuildImportValidationFail(result);
+                }
+
+                // ---------- 1. 解析三個工作表 ----------
+                var funRows = ParseImportSheet(sheets[0], 0, result.Errors);
+                var btnRows = ParseImportSheet(sheets[1], 1, result.Errors);
+                var dataRows = ParseImportSheet(sheets[2], 2, result.Errors);
+
+                result.TotalRows = funRows.Count + btnRows.Count + dataRows.Count;
 
                 if (result.Errors.Count > 0)
                 {
                     return BuildImportValidationFail(result);
                 }
 
-                if (rows.Count == 0)
+                if (result.TotalRows == 0)
                 {
-                    result.Errors.Add("CSV 檔案沒有資料列（第 4 列起才視為資料）");
+                    result.Errors.Add("三個工作表都沒有資料列（第 4 列起才視為資料）");
                     return BuildImportValidationFail(result);
                 }
 
                 // ---------- 2. 驗證 ----------
-                await ValidateRolePermissionRows(query.SystemId, importType, rows, result.Errors);
+                await ValidateImportRows(query.SystemId, funRows, btnRows, dataRows, result.Errors);
 
                 if (result.Errors.Count > 0)
                 {
@@ -1619,13 +1706,17 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 }
 
                 // ---------- 3. 全數通過才寫入 ----------
-                result.TotalRoles = rows.Select(r => r.RoleId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                result.TotalRoles = funRows.Concat(btnRows).Concat(dataRows)
+                    .Select(r => r.RoleId)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count();
+
                 result.AffectedRows = await _repository.ImportRolePermissions(
-                    query.SystemId, ImportRoleType, importType, rows, loginUserId);
+                    query.SystemId, ImportRoleType, funRows, btnRows, dataRows, loginUserId);
                 result.IsImported = true;
 
-                _nLogger.Info("匯入完成。SystemId={0}, ImportType={1}, 資料列={2}, 寫入={3}",
-                    query.SystemId, importType, result.TotalRows, result.AffectedRows);
+                _nLogger.Info("匯入完成。SystemId={0}, 資料列={1}, 寫入={2}",
+                    query.SystemId, result.TotalRows, result.AffectedRows);
 
                 return ApiResponseVM<RolePermissionImportResultDto>.Ok(
                     $"匯入成功，共 {result.TotalRows} 筆資料、新增 {result.AffectedRows} 筆權限", result);
@@ -1651,57 +1742,62 @@ namespace Med3Core.IAMNC.Business.EF.Service
         }
 
         /// <summary>
-        /// 解析 CSV。格式錯誤逐列記進 errors 而不是丟例外，
+        /// 解析單一工作表。格式問題逐列記進 errors 而不是丟例外，
         /// 讓使用者一次看到全部問題，不用改一列跑一次。
         /// </summary>
-        private static List<RolePermissionImportRowDto> ParseRolePermissionCsv(
-            string csvText, string importType, List<string> errors)
+        private static List<RolePermissionImportRowDto> ParseImportSheet(
+            XlsxReader.Sheet sheet, int sheetIndex, List<string> errors)
         {
             var rows = new List<RolePermissionImportRowDto>();
-            var isData = importType == RolePermissionImportType.Data;
-            var minColumns = isData ? 5 : 4;
+            var expected = ImportSheetHeaders[sheetIndex];
+            var label = $"第 {sheetIndex + 1} 張工作表（{ImportSheetPurposes[sheetIndex]}）";
 
-            var lines = csvText.Replace("\r\n", "\n").Split('\n');
-            var lineNumber = 0;
-
-            foreach (var raw in lines)
+            // 先確認標題列，避免使用者調換了工作表順序卻得到一堆看不懂的欄位錯誤
+            var header = sheet.Rows.Count >= 2 ? sheet.Rows[1] : Array.Empty<string>();
+            for (var i = 0; i < expected.Length; i++)
             {
-                lineNumber++;
-
-                if (lineNumber < ImportDataStartLine)
+                var actual = i < header.Length ? NormalizeHeader(header[i]) : string.Empty;
+                if (!string.Equals(actual, expected[i], StringComparison.Ordinal))
                 {
-                    continue; // 說明、標題、範例
+                    errors.Add($"{label}的標題列不符，第 {i + 1} 欄應為「{expected[i]}」，" +
+                               $"實際為「{(string.IsNullOrEmpty(actual) ? "（空白）" : actual)}」。請使用最新的匯入範本");
+                    return rows;
+                }
+            }
+
+            for (var r = ImportDataStartRow - 1; r < sheet.Rows.Count; r++)
+            {
+                var cells = sheet.Rows[r];
+                var rowNumber = r + 1;
+
+                if (cells.All(c => string.IsNullOrWhiteSpace(c)))
+                {
+                    continue; // 空白列，Excel 常留下一堆
                 }
 
-                var line = raw.Trim();
-                if (line.Length == 0 || line.Replace(",", string.Empty).Trim().Length == 0)
+                if (cells.Length < expected.Length)
                 {
-                    continue; // 空白列，以及 Excel 常留下的「只有逗號」的列
-                }
-
-                var cells = line.Split(',').Select(c => c.Trim()).ToArray();
-                if (cells.Length < minColumns)
-                {
-                    errors.Add($"第 {lineNumber} 列欄位數不足，應有 {minColumns} 欄");
+                    errors.Add($"{label}第 {rowNumber} 列欄位數不足，應有 {expected.Length} 欄");
                     continue;
                 }
 
                 var row = new RolePermissionImportRowDto
                 {
-                    RowNumber = lineNumber,
-                    ApId = cells[0],
-                    RoleId = cells[1],
-                    FunId = cells[2]
+                    SheetLabel = label,
+                    RowNumber = rowNumber,
+                    ApId = cells[0].Trim(),
+                    RoleId = cells[1].Trim(),
+                    FunId = cells[2].Trim()
                 };
 
-                if (isData)
-                {
-                    row.SubSys = cells[3];
-                    row.DataTypes = SplitImportList(cells[4]);
-                }
-                else
+                if (sheetIndex == 1)
                 {
                     row.BtnIds = SplitImportList(cells[3]);
+                }
+                else if (sheetIndex == 2)
+                {
+                    row.SubSys = cells[3].Trim();
+                    row.DataTypes = SplitImportList(cells[4]);
                 }
 
                 rows.Add(row);
@@ -1709,6 +1805,10 @@ namespace Med3Core.IAMNC.Business.EF.Service
 
             return rows;
         }
+
+        /// <summary>標題比對時忽略必填星號與前後空白</summary>
+        private static string NormalizeHeader(string text) =>
+            (text ?? string.Empty).Trim().TrimStart('*').Trim();
 
         /// <summary>多值欄位以 | 或 , 分隔，沿用既有匯入對按鈕代號的處理方式</summary>
         private static List<string> SplitImportList(string value)
@@ -1727,65 +1827,31 @@ namespace Med3Core.IAMNC.Business.EF.Service
         }
 
         /// <summary>
-        /// 逐列驗證並回填 OU_ID。錯誤全部蒐集、不在第一筆就中斷，使用者才能一次修完。
+        /// 三張工作表一起驗證。錯誤全部蒐集、不在第一筆就中斷，使用者才能一次修完。
         /// </summary>
-        private async Task ValidateRolePermissionRows(
-            string apId, string importType, List<RolePermissionImportRowDto> rows, List<string> errors)
+        private async Task ValidateImportRows(
+            string apId,
+            List<RolePermissionImportRowDto> funRows,
+            List<RolePermissionImportRowDto> btnRows,
+            List<RolePermissionImportRowDto> dataRows,
+            List<string> errors)
         {
-            // 角色：CSV 只帶代號，OU_ID 要查表回推
-            var roles = (await _repository.GetRolesForImport(apId, ImportRoleType)).ToList();
-            var roleOuMap = roles
+            var all = funRows.Concat(btnRows).Concat(dataRows).ToList();
+
+            // 角色：檔案只帶代號，OU_ID 要查表回推
+            var roleOuMap = (await _repository.GetRolesForImport(apId, ImportRoleType))
                 .GroupBy(r => r.RoleId, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key,
                               g => g.Select(x => x.OuId).Distinct().ToList(),
                               StringComparer.OrdinalIgnoreCase);
 
-            var functions = (await _repository.GetFunctionsForImport(apId)).ToList();
-            var functionMap = functions.ToDictionary(f => f.FunId, f => f, StringComparer.OrdinalIgnoreCase);
+            var functionMap = (await _repository.GetFunctionsForImport(apId))
+                .ToDictionary(f => f.FunId, f => f, StringComparer.OrdinalIgnoreCase);
 
-            var isData = importType == RolePermissionImportType.Data;
-
-            var funBtnMap = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            if (!isData)
+            // ---------- 三張表共同的欄位 ----------
+            foreach (var row in all)
             {
-                foreach (var item in await _repository.GetFunctionButtonsForImport(apId))
-                {
-                    if (!funBtnMap.TryGetValue(item.FunId, out var set))
-                    {
-                        set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                        funBtnMap[item.FunId] = set;
-                    }
-                    set.Add(item.BtnId);
-                }
-            }
-
-            // 資料權限才需要：既有授權、既有系統別、各功能的可選組合
-            var authorized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var existingSubSys = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            var dataSourceCache = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
-
-            if (isData)
-            {
-                foreach (var item in await _repository.GetRoleFunctionsForImport(apId))
-                {
-                    authorized.Add($"{item.RoleType}|{item.OuId}|{item.RoleId}|{item.FunId}");
-                }
-
-                foreach (var item in await _repository.GetRoleFunctionDataForImport(apId))
-                {
-                    var key = $"{item.RoleType}|{item.OuId}|{item.RoleId}";
-                    if (!existingSubSys.TryGetValue(key, out var set))
-                    {
-                        set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                        existingSubSys[key] = set;
-                    }
-                    set.Add(item.SubSys);
-                }
-            }
-
-            foreach (var row in rows)
-            {
-                var prefix = $"第 {row.RowNumber} 列";
+                var prefix = $"{row.SheetLabel}第 {row.RowNumber} 列";
 
                 if (!string.Equals(row.ApId, apId, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1813,30 +1879,96 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 if (string.IsNullOrWhiteSpace(row.FunId))
                 {
                     errors.Add($"{prefix}程式功能代號為必填");
-                    continue;
+                }
+                else if (!functionMap.ContainsKey(row.FunId))
+                {
+                    // 最常見的填法錯誤：把「作業代號」當成「程式功能代號」。
+                    // 規格書的散文會寫 ICMNC0130，但 IAMCO_FUN.FUN_ID 一律帶畫面代號後綴。
+                    var hint = functionMap.Keys
+                        .FirstOrDefault(k => k.StartsWith(row.FunId, StringComparison.OrdinalIgnoreCase));
+
+                    errors.Add(hint == null
+                        ? $"{prefix}程式功能代號「{row.FunId}」不存在"
+                        : $"{prefix}程式功能代號「{row.FunId}」不存在，是否要填「{hint}」？");
+                }
+            }
+
+            // 這次檔案要建立的功能授權；第 2、3 張表可以依賴它
+            var grantedInFile = funRows
+                .Where(r => !string.IsNullOrWhiteSpace(r.OuId))
+                .Select(r => $"{r.OuId}|{r.RoleId}|{r.FunId}")
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var grantedInDb = (await _repository.GetRoleFunctionsForImport(apId))
+                .Where(x => string.Equals(x.RoleType, ImportRoleType, StringComparison.Ordinal))
+                .Select(x => $"{x.OuId}|{x.RoleId}|{x.FunId}")
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            bool IsGranted(RolePermissionImportRowDto row) =>
+                grantedInFile.Contains($"{row.OuId}|{row.RoleId}|{row.FunId}") ||
+                grantedInDb.Contains($"{row.OuId}|{row.RoleId}|{row.FunId}");
+
+            // ---------- 第 2 張：按鈕 ----------
+            var funBtnMap = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in await _repository.GetFunctionButtonsForImport(apId))
+            {
+                if (!funBtnMap.TryGetValue(item.FunId, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    funBtnMap[item.FunId] = set;
+                }
+                set.Add(item.BtnId);
+            }
+
+            foreach (var row in btnRows)
+            {
+                var prefix = $"{row.SheetLabel}第 {row.RowNumber} 列";
+
+                if (string.IsNullOrWhiteSpace(row.OuId) || !functionMap.ContainsKey(row.FunId))
+                {
+                    continue; // 前面已經報過錯，不重複轟炸
                 }
 
-                if (!functionMap.TryGetValue(row.FunId, out var fun))
+                if (!IsGranted(row))
                 {
-                    errors.Add($"{prefix}程式功能代號「{row.FunId}」不存在");
-                    continue;
+                    errors.Add($"{prefix}角色「{row.RoleId}」沒有程式功能「{row.FunId}」的授權，" +
+                               $"請在第 1 張工作表加上這筆，或確認該角色已在畫面上授權");
                 }
 
-                if (!isData)
+                funBtnMap.TryGetValue(row.FunId, out var validBtns);
+                foreach (var btnId in row.BtnIds)
                 {
-                    // 按鈕可以不給（只授權功能本身），但給了就必須是該功能定義過的
-                    funBtnMap.TryGetValue(row.FunId, out var validBtns);
-                    foreach (var btnId in row.BtnIds)
+                    if (validBtns == null || !validBtns.Contains(btnId))
                     {
-                        if (validBtns == null || !validBtns.Contains(btnId))
-                        {
-                            errors.Add($"{prefix}程式功能「{row.FunId}」沒有按鈕「{btnId}」");
-                        }
+                        errors.Add($"{prefix}程式功能「{row.FunId}」沒有按鈕「{btnId}」");
                     }
+                }
+            }
+
+            // ---------- 第 3 張：資料權限 ----------
+            var existingSubSys = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in await _repository.GetRoleFunctionDataForImport(apId))
+            {
+                var key = $"{item.OuId}|{item.RoleId}";
+                if (!existingSubSys.TryGetValue(key, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    existingSubSys[key] = set;
+                }
+                set.Add(item.SubSys);
+            }
+
+            var dataSourceCache = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var row in dataRows)
+            {
+                var prefix = $"{row.SheetLabel}第 {row.RowNumber} 列";
+
+                if (string.IsNullOrWhiteSpace(row.OuId) || !functionMap.TryGetValue(row.FunId, out var fun))
+                {
                     continue;
                 }
 
-                // ---------- 以下為資料權限格式 ----------
                 if (!string.Equals(fun.MgrData, "Y", StringComparison.OrdinalIgnoreCase))
                 {
                     errors.Add($"{prefix}程式功能「{row.FunId}」未標記為需要資料控管，不能設定資料權限");
@@ -1853,16 +1985,12 @@ namespace Med3Core.IAMNC.Business.EF.Service
                     errors.Add($"{prefix}資料類別為必填");
                 }
 
-                if (string.IsNullOrWhiteSpace(row.OuId))
+                // 資料權限依附在已授權的功能上。不自動補授權——
+                // 用一張資料權限工作表就能讓角色多出功能授權，是不該有的權限擴張。
+                if (!IsGranted(row))
                 {
-                    continue; // 角色已經有錯，後面的檢查沒有意義
-                }
-
-                // 資料權限依附在已授權的功能上。這裡不自動補授權——
-                // 用一份資料權限檔就能讓角色多出功能授權，是不該有的權限擴張。
-                if (!authorized.Contains($"{ImportRoleType}|{row.OuId}|{row.RoleId}|{row.FunId}"))
-                {
-                    errors.Add($"{prefix}角色「{row.RoleId}」尚未被授權程式功能「{row.FunId}」，請先完成按鈕功能設定");
+                    errors.Add($"{prefix}角色「{row.RoleId}」沒有程式功能「{row.FunId}」的授權，" +
+                               $"請在第 1 張工作表加上這筆，或確認該角色已在畫面上授權");
                     continue;
                 }
 
@@ -1874,7 +2002,13 @@ namespace Med3Core.IAMNC.Business.EF.Service
 
                 if (pairs == null)
                 {
-                    errors.Add($"{prefix}程式功能「{row.FunId}」的資料來源尚未支援，無法驗證系統別與資料類別");
+                    // 功能標記了要控管、但來源解析不出來。目前唯一的案例是 ICMNC0601
+                    // （來源 ICMCO_DLTEMPLATE_DEF 至今沒有欄位定義可依循）。
+                    // 訊息要講得出下一步，否則使用者只知道「不支援」卻不知道該怎麼辦。
+                    errors.Add($"{prefix}程式功能「{row.FunId}」的資料來源尚未支援，" +
+                               $"無法驗證系統別與資料類別，請先移除這一列。" +
+                               $"（此功能的資料權限待取得來源欄位定義後才能設定，" +
+                               $"第 1 張工作表的功能授權不受影響）");
                     continue;
                 }
 
@@ -1882,15 +2016,13 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 {
                     if (!pairs.Contains($"{row.SubSys}|{dataType}"))
                     {
-                        errors.Add($"{prefix}程式功能「{row.FunId}」沒有系統別「{row.SubSys}」搭配資料類別「{dataType}」的資料");
+                        errors.Add($"{prefix}程式功能「{row.FunId}」沒有系統別「{row.SubSys}」" +
+                                   $"搭配資料類別「{dataType}」的資料");
                     }
                 }
             }
 
-            if (isData)
-            {
-                ValidateOneSubSysPerRole(rows, existingSubSys, errors);
-            }
+            ValidateOneSubSysPerRole(dataRows, existingSubSys, errors);
         }
 
         /// <summary>
@@ -1898,11 +2030,11 @@ namespace Med3Core.IAMNC.Business.EF.Service
         /// 若放行不同的系統別，角色就會同時擁有兩種，違反這個規則。
         /// </summary>
         private static void ValidateOneSubSysPerRole(
-            List<RolePermissionImportRowDto> rows,
+            List<RolePermissionImportRowDto> dataRows,
             Dictionary<string, HashSet<string>> existingSubSys,
             List<string> errors)
         {
-            var groups = rows
+            var groups = dataRows
                 .Where(r => !string.IsNullOrWhiteSpace(r.OuId) && !string.IsNullOrWhiteSpace(r.SubSys))
                 .GroupBy(r => $"{r.OuId}|{r.RoleId}", StringComparer.OrdinalIgnoreCase);
 
@@ -1913,12 +2045,12 @@ namespace Med3Core.IAMNC.Business.EF.Service
                 var inFile = group.Select(r => r.SubSys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 if (inFile.Count > 1)
                 {
-                    errors.Add($"角色「{roleId}」在檔案中出現多個系統別（{string.Join("、", inFile)}），一個角色只能對應一種系統別");
+                    errors.Add($"角色「{roleId}」在檔案中出現多個系統別（{string.Join("、", inFile)}），" +
+                               $"一個角色只能對應一種系統別");
                     continue;
                 }
 
-                var key = $"{ImportRoleType}|{group.Key}";
-                if (existingSubSys.TryGetValue(key, out var existing) &&
+                if (existingSubSys.TryGetValue(group.Key, out var existing) &&
                     existing.Count > 0 &&
                     !existing.Contains(inFile[0]))
                 {

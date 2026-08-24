@@ -66,10 +66,15 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         #region 新-Import Functions(含按鈕權限)
         /// <summary>一次取回該角色所有需要資料控管功能的設定（取代逐支功能查詢）</summary>
         Task<RoleDataPermissionDto> GetRoleDataPermissions(
-            string apId, string roleType, string ouId, string roleId, string? subSys);
+            string apId, string roleType, string ouId, string roleId);
+
+        /// <summary>取該角色已授予的系統別，可排除某一支功能（用於「一個角色只能一種系統別」的檢查）</summary>
+        Task<IEnumerable<string>> GetRoleGrantedSubSys(
+            string apId, string roleType, string ouId, string roleId, string? excludeFunId);
 
         /// <summary>取得系統別清單（ICMCO_CODE 的 PXX/986 代碼組）</summary>
-        Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems();
+        // 【停用】見 IAMNC1031N01Repository.GetDataSubSystems 的停用說明
+        // Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems();
 
         #region IAMNC1031 匯入（IAMCO_* 資料模型）
 
@@ -87,10 +92,13 @@ namespace Med3Core.IAMNC.Repository.Interfaces
         /// <summary>解析功能的資料來源，回傳可選的 SUB_SYS|DATA_TYPE 組合；來源無法解析時回 null</summary>
         Task<HashSet<string>?> GetDataSourcePairsForImport(string dataSource);
 
-        /// <summary>整批寫入，同一交易，任一筆失敗即全部回滾</summary>
+        /// <summary>三個工作表整批寫入，同一交易，任一筆失敗即全部回滾</summary>
         Task<int> ImportRolePermissions(
-            string apId, string roleType, string importType,
-            List<RolePermissionImportRowDto> rows, string loginUserId);
+            string apId, string roleType,
+            List<RolePermissionImportRowDto> funRows,
+            List<RolePermissionImportRowDto> btnRows,
+            List<RolePermissionImportRowDto> dataRows,
+            string loginUserId);
 
         #endregion
 

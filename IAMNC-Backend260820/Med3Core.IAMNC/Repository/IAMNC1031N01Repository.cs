@@ -222,46 +222,55 @@ namespace Med3Core.IAMNC.Repository
                        ORDER BY SUB_SYS, DATA_TYPE"
             };
 
-        /// <summary>
-        /// 取得系統別清單。
-        /// </summary>
-        /// <remarks>
-        /// 依規格書 doc/IAMCO_FUN.xlsx 中 DATA_SOURCE 的資料描述：
-        ///   系統別=ICMCO_CODE(PXX,986)
-        ///   ICMNC0130=ICMCO_CODETYPE、ICMNC0601=ICMCO_DLTEMPLATE_DEF
-        /// 也就是系統別是一份與功能無關的共用代碼（ICMCO_CODE 的 PXX/986 這組），
-        /// 各功能自己的來源只負責資料類別。取碼寫法比照 IAMNC1050 等既有作業。
-        /// </remarks>
-        public async Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems()
-        {
-            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetDataSubSystems");
-            using (ScopeContext.PushProperty("GetDataSubSystems", "取得系統別清單"))
-            {
-                try
-                {
-                    var sql = @"SELECT CODE, CODE_CNAME
-                                  FROM ICMCO_CODE
-                                 WHERE SUB_SYS = 'PXX'
-                                   AND DATA_TYPE = '986'
-                                 ORDER BY CODE";
+        // 【停用】系統別清單（ICMCO_CODE 的 PXX/986 代碼組）。
+        //
+        // 資料權限設定原本以「系統別」當導覽軸，需要這份共用代碼當下拉選項。
+        // 依匯入範本改為以「功能代號」導覽後（一個角色的系統別是固定的，
+        // 用固定值當導覽沒有意義），畫面不再需要這份清單，系統別退成表格裡的一欄。
+        //
+        // 用註解而非刪除：日後若要讓系統別可在畫面上編輯，這條會再用到。
+        // 系統別的合法值來源依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述為
+        //   系統別=ICMCO_CODE(PXX,986)
+        // /// <summary>
+        // /// 取得系統別清單。
+        // /// </summary>
+        // /// <remarks>
+        // /// 依規格書 doc/IAMCO_FUN.xlsx 中 DATA_SOURCE 的資料描述：
+        // ///   系統別=ICMCO_CODE(PXX,986)
+        // ///   ICMNC0130=ICMCO_CODETYPE、ICMNC0601=ICMCO_DLTEMPLATE_DEF
+        // /// 也就是系統別是一份與功能無關的共用代碼（ICMCO_CODE 的 PXX/986 這組），
+        // /// 各功能自己的來源只負責資料類別。取碼寫法比照 IAMNC1050 等既有作業。
+        // /// </remarks>
+        // public async Task<IEnumerable<DataSubSystemDto>> GetDataSubSystems()
+        // {
+        //     using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetDataSubSystems");
+        //     using (ScopeContext.PushProperty("GetDataSubSystems", "取得系統別清單"))
+        //     {
+        //         try
+        //         {
+        //             var sql = @"SELECT CODE, CODE_CNAME
+        //                           FROM ICMCO_CODE
+        //                          WHERE SUB_SYS = 'PXX'
+        //                            AND DATA_TYPE = '986'
+        //                          ORDER BY CODE";
 
-                    var rows = await _oracleTraceHelper.ExecuteReaderAsync(
-                        sql, null, _nLogger, "GetDataSubSystems");
+        //             var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+        //                 sql, null, _nLogger, "GetDataSubSystems");
 
-                    return rows.Select(r => new DataSubSystemDto
-                    {
-                        Code = r["CODE"]?.ToString() ?? string.Empty,
-                        CodeName = r["CODE_CNAME"]?.ToString()
-                    }).ToList();
-                }
-                catch (Exception ex)
-                {
-                    activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
-                    _logger.LogError(ex, "GetDataSubSystems 發生例外: {Error}", ex.ToString());
-                    throw;
-                }
-            }
-        }
+        //             return rows.Select(r => new DataSubSystemDto
+        //             {
+        //                 Code = r["CODE"]?.ToString() ?? string.Empty,
+        //                 CodeName = r["CODE_CNAME"]?.ToString()
+        //             }).ToList();
+        //         }
+        //         catch (Exception ex)
+        //         {
+        //             activity?.SetStatus(ActivityStatusCode.Error, ex.ToString());
+        //             _logger.LogError(ex, "GetDataSubSystems 發生例外: {Error}", ex.ToString());
+        //             throw;
+        //         }
+        //     }
+        // }
 
         /// <summary>
         /// 取得某角色所有「需要資料控管」功能的資料權限設定。
@@ -278,11 +287,11 @@ namespace Med3Core.IAMNC.Repository
         ///   2. 該角色的既有資料權限一次撈完
         ///   3. 資料來源以來源字串為鍵做快取，多支功能共用同一個來源時只查一次
         ///
-        /// subSys 未指定時由後端決定：優先沿用該角色已授予的系統別，
-        /// 沒有就留空。這樣畫面首次載入只要一次請求，不必先問一次拿預設值再問第二次。
+        /// 回傳每支功能的完整可選清單，不依系統別過濾——畫面的導覽軸是功能代號，
+        /// 系統別是表格裡的一欄。
         /// </remarks>
         public async Task<RoleDataPermissionDto> GetRoleDataPermissions(
-            string apId, string roleType, string ouId, string roleId, string? subSys)
+            string apId, string roleType, string ouId, string roleId)
         {
             using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetRoleDataPermissions");
             using (ScopeContext.PushProperty("GetRoleDataPermissions", "取得角色資料權限"))
@@ -344,10 +353,12 @@ namespace Med3Core.IAMNC.Repository
                         .Distinct()
                         .ToList();
 
-                    // 實務上一個角色只對應一種系統別，所以沿用既有的即可
-                    result.EffectiveSubSys = string.IsNullOrWhiteSpace(subSys)
-                        ? result.GrantedSubSys.FirstOrDefault() ?? string.Empty
-                        : subSys;
+                    // 系統別不再當作導覽軸。匯入範本顯示：一個角色會有多支需要
+                    // 資料控管的功能，但系統別是固定的（例：ICMNC0130S01 與
+                    // ICMNC0601S01 都是 IAM）。用固定值當導覽沒有意義，
+                    // 畫面改以功能代號切換，系統別退成表格裡的一欄。
+                    // 這個欄位保留，讓畫面知道該角色目前的系統別是什麼。
+                    result.EffectiveSubSys = result.GrantedSubSys.FirstOrDefault() ?? string.Empty;
 
                     // 3. 逐支功能組裝選項；同一個資料來源只查一次
                     var sourceCache = new Dictionary<string, List<DataPermissionOptionDto>?>(
@@ -385,9 +396,6 @@ namespace Med3Core.IAMNC.Repository
 
                         dto.DataSourceResolved = true;
                         dto.Options = allOptions
-                            .Where(o => string.IsNullOrEmpty(result.EffectiveSubSys) ||
-                                        string.Equals(o.SubSys, result.EffectiveSubSys,
-                                                      StringComparison.OrdinalIgnoreCase))
                             .Select(o => new DataPermissionOptionDto
                             {
                                 SubSys = o.SubSys,
@@ -444,6 +452,45 @@ namespace Med3Core.IAMNC.Repository
                 DataType = r["DATATYPE"]?.ToString() ?? r["DATA_TYPE"]?.ToString() ?? string.Empty,
                 DataTypeName = r["DATATYPENAME"]?.ToString() ?? r["DATA_TYPE_NAME"]?.ToString()
             }).ToList();
+        }
+
+        /// <summary>
+        /// 取該角色目前已授予的系統別，可排除某一支功能。
+        /// </summary>
+        /// <remarks>
+        /// 用來檢查「一個角色只能對應一種系統別」。更新單一功能時，
+        /// 該功能自己的既有資料會被整組取代，所以要排除掉，
+        /// 只看其他功能把角色綁在哪個系統別上。
+        /// </remarks>
+        public async Task<IEnumerable<string>> GetRoleGrantedSubSys(
+            string apId, string roleType, string ouId, string roleId, string? excludeFunId)
+        {
+            using var activity = OracleDBActivitySource.StartActivity("OracleDB-GetRoleGrantedSubSys");
+
+            var sql = @"SELECT DISTINCT SUB_SYS
+                          FROM IAMCO_ROLE_FUN_DATA
+                         WHERE AP_ID = :apId
+                           AND ROLE_TYPE = :roleType
+                           AND OU_ID = :ouId
+                           AND ROLE_ID = :roleId
+                           AND (:excludeFunId IS NULL OR FUN_ID <> :excludeFunId)";
+
+            var rows = await _oracleTraceHelper.ExecuteReaderAsync(
+                sql,
+                new[]
+                {
+                    new OracleParameter("apId", apId),
+                    new OracleParameter("roleType", roleType),
+                    new OracleParameter("ouId", ouId),
+                    new OracleParameter("roleId", roleId),
+                    new OracleParameter("excludeFunId", (object?)excludeFunId ?? DBNull.Value)
+                },
+                _nLogger, "GetRoleGrantedSubSys");
+
+            return rows
+                .Select(r => r["SUB_SYS"]?.ToString() ?? string.Empty)
+                .Where(x => !string.IsNullOrEmpty(x))
+                .ToList();
         }
 
         /// <summary>
@@ -1794,125 +1841,143 @@ namespace Med3Core.IAMNC.Repository
         }
 
         /// <summary>
-        /// 匯入寫入。整批放在同一個交易裡，任何一筆丟例外就整批回滾——
-        /// 不做部分匯入。語意是「只新增，不刪除」：檔案沒提到的既有設定一律保留，
+        /// 匯入寫入。三個工作表放在同一個交易裡，任何一筆丟例外就整批回滾——不做部分匯入。
+        /// </summary>
+        /// <remarks>
+        /// 語意是「只新增，不刪除」：檔案沒提到的既有設定一律保留，
         /// 已存在的組合直接略過（權限的授予與否沒有可更新的欄位，重複授予等於沒變）。
         /// 呼叫前服務層必須已完成全部驗證，這裡不再判斷資料正確性。
-        /// </summary>
+        ///
+        /// 三張表在同一個交易內依序寫入，所以第 2、3 張工作表可以依賴
+        /// 第 1 張工作表當次新建的功能授權，不必分兩次匯入。
+        /// </remarks>
         public async Task<int> ImportRolePermissions(
-            string apId, string roleType, string importType,
-            List<RolePermissionImportRowDto> rows, string loginUserId)
+            string apId, string roleType,
+            List<RolePermissionImportRowDto> funRows,
+            List<RolePermissionImportRowDto> btnRows,
+            List<RolePermissionImportRowDto> dataRows,
+            string loginUserId)
         {
             using var activity = OracleDBActivitySource.StartActivity("OracleDB-ImportRolePermissions");
             using (ScopeContext.PushProperty("ImportRolePermissions", "匯入角色權限"))
             {
                 var affected = 0;
 
+                // 沒有 ROLE_FUN 的按鈕或資料權限是孤兒資料，畫面上讀不到，
+                // 所以按鈕與資料兩張表也各自先確保功能授權存在。
+                var funSql = @"INSERT INTO IAMCO_ROLE_FUN
+                                ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID,
+                                  CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                               SELECT :apId, :roleType, :ouId, :roleId, :funId,
+                                      SYSDATE, :loginUserId, SYSDATE, :loginUserId
+                                 FROM dual
+                                WHERE NOT EXISTS (
+                                      SELECT 1 FROM IAMCO_ROLE_FUN
+                                       WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
+                                         AND OU_ID = :ouId AND ROLE_ID = :roleId
+                                         AND FUN_ID = :funId )";
+
+                var btnSql = @"INSERT INTO IAMCO_ROLE_FUN_BTN
+                                ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, BTN_ID,
+                                  CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                               SELECT :apId, :roleType, :ouId, :roleId, :funId, :btnId,
+                                      SYSDATE, :loginUserId, SYSDATE, :loginUserId
+                                 FROM dual
+                                WHERE NOT EXISTS (
+                                      SELECT 1 FROM IAMCO_ROLE_FUN_BTN
+                                       WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
+                                         AND OU_ID = :ouId AND ROLE_ID = :roleId
+                                         AND FUN_ID = :funId AND BTN_ID = :btnId )";
+
+                var dataSql = @"INSERT INTO IAMCO_ROLE_FUN_DATA
+                                 ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE,
+                                   CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
+                                SELECT :apId, :roleType, :ouId, :roleId, :funId, :subSys, :dataType,
+                                       SYSDATE, :loginUserId, SYSDATE, :loginUserId
+                                  FROM dual
+                                 WHERE NOT EXISTS (
+                                       SELECT 1 FROM IAMCO_ROLE_FUN_DATA
+                                        WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
+                                          AND OU_ID = :ouId AND ROLE_ID = :roleId
+                                          AND FUN_ID = :funId AND SUB_SYS = :subSys
+                                          AND DATA_TYPE = :dataType )";
+
                 await _oracleTraceHelper.ExecuteTransactionAsync(async (conn, tran) =>
                 {
-                    if (importType == RolePermissionImportType.Button)
+                    // 匯入是 INSERT ... WHERE NOT EXISTS，已存在的組合不會寫入。
+                    // 留痕只記「真的寫進去的那些」——用回傳筆數判斷，
+                    // 否則重複匯入同一份檔案會在 LOG 裡留下一堆其實沒異動的紀錄。
+                    async Task<int> EnsureRoleFunction(RolePermissionImportRowDto row)
                     {
-                        // 先確保角色對該功能有授權，再給按鈕。
-                        // 沒有 ROLE_FUN 的按鈕權限是孤兒資料，畫面上讀不到。
-                        var funSql = @"INSERT INTO IAMCO_ROLE_FUN
-                                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID,
-                                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
-                                       SELECT :apId, :roleType, :ouId, :roleId, :funId,
-                                              SYSDATE, :loginUserId, SYSDATE, :loginUserId
-                                         FROM dual
-                                        WHERE NOT EXISTS (
-                                              SELECT 1 FROM IAMCO_ROLE_FUN
-                                               WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
-                                                 AND OU_ID = :ouId AND ROLE_ID = :roleId
-                                                 AND FUN_ID = :funId )";
-
-                        var btnSql = @"INSERT INTO IAMCO_ROLE_FUN_BTN
-                                        ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, BTN_ID,
-                                          CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
-                                       SELECT :apId, :roleType, :ouId, :roleId, :funId, :btnId,
-                                              SYSDATE, :loginUserId, SYSDATE, :loginUserId
-                                         FROM dual
-                                        WHERE NOT EXISTS (
-                                              SELECT 1 FROM IAMCO_ROLE_FUN_BTN
-                                               WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
-                                                 AND OU_ID = :ouId AND ROLE_ID = :roleId
-                                                 AND FUN_ID = :funId AND BTN_ID = :btnId )";
-
-                        foreach (var row in rows)
+                        var inserted = await conn.ExecuteAsync(funSql, new
                         {
-                            // 匯入是 INSERT ... WHERE NOT EXISTS，已存在的組合不會寫入。
-                            // 留痕只記「真的寫進去的那些」——用回傳筆數判斷，
-                            // 否則重複匯入同一份檔案會在 LOG 裡留下一堆其實沒異動的紀錄。
-                            var funInserted = await conn.ExecuteAsync(funSql, new
+                            apId, roleType, ouId = row.OuId, roleId = row.RoleId,
+                            funId = row.FunId, loginUserId
+                        }, tran);
+
+                        if (inserted > 0)
+                        {
+                            await WriteRoleFunLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
+                                row.FunId, LogMarkInsert, loginUserId);
+                        }
+
+                        return inserted;
+                    }
+
+                    // ---------- 第 1 張：角色對應功能 ----------
+                    foreach (var row in funRows)
+                    {
+                        affected += await EnsureRoleFunction(row);
+                    }
+
+                    // ---------- 第 2 張：角色按鈕功能 ----------
+                    foreach (var row in btnRows)
+                    {
+                        affected += await EnsureRoleFunction(row);
+
+                        foreach (var btnId in row.BtnIds)
+                        {
+                            var inserted = await conn.ExecuteAsync(btnSql, new
                             {
                                 apId, roleType, ouId = row.OuId, roleId = row.RoleId,
-                                funId = row.FunId, loginUserId
+                                funId = row.FunId, btnId, loginUserId
                             }, tran);
-                            affected += funInserted;
+                            affected += inserted;
 
-                            if (funInserted > 0)
+                            if (inserted > 0)
                             {
-                                await WriteRoleFunLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
-                                    row.FunId, LogMarkInsert, loginUserId);
-                            }
-
-                            foreach (var btnId in row.BtnIds)
-                            {
-                                var btnInserted = await conn.ExecuteAsync(btnSql, new
-                                {
-                                    apId, roleType, ouId = row.OuId, roleId = row.RoleId,
-                                    funId = row.FunId, btnId, loginUserId
-                                }, tran);
-                                affected += btnInserted;
-
-                                if (btnInserted > 0)
-                                {
-                                    await WriteRoleFunBtnLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
-                                        row.FunId, btnId, LogMarkInsert, loginUserId);
-                                }
+                                await WriteRoleFunBtnLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
+                                    row.FunId, btnId, LogMarkInsert, loginUserId);
                             }
                         }
                     }
-                    else
+
+                    // ---------- 第 3 張：角色資料權限 ----------
+                    foreach (var row in dataRows)
                     {
-                        var dataSql = @"INSERT INTO IAMCO_ROLE_FUN_DATA
-                                         ( AP_ID, ROLE_TYPE, OU_ID, ROLE_ID, FUN_ID, SUB_SYS, DATA_TYPE,
-                                           CREATE_DATE, CREATE_USER, TXT_DATE, TXT_USER )
-                                        SELECT :apId, :roleType, :ouId, :roleId, :funId, :subSys, :dataType,
-                                               SYSDATE, :loginUserId, SYSDATE, :loginUserId
-                                          FROM dual
-                                         WHERE NOT EXISTS (
-                                               SELECT 1 FROM IAMCO_ROLE_FUN_DATA
-                                                WHERE AP_ID = :apId AND ROLE_TYPE = :roleType
-                                                  AND OU_ID = :ouId AND ROLE_ID = :roleId
-                                                  AND FUN_ID = :funId AND SUB_SYS = :subSys
-                                                  AND DATA_TYPE = :dataType )";
+                        affected += await EnsureRoleFunction(row);
 
-                        foreach (var row in rows)
+                        foreach (var dataType in row.DataTypes)
                         {
-                            foreach (var dataType in row.DataTypes)
+                            var inserted = await conn.ExecuteAsync(dataSql, new
                             {
-                                var inserted = await conn.ExecuteAsync(dataSql, new
-                                {
-                                    apId, roleType, ouId = row.OuId, roleId = row.RoleId,
-                                    funId = row.FunId, subSys = row.SubSys, dataType, loginUserId
-                                }, tran);
-                                affected += inserted;
+                                apId, roleType, ouId = row.OuId, roleId = row.RoleId,
+                                funId = row.FunId, subSys = row.SubSys, dataType, loginUserId
+                            }, tran);
+                            affected += inserted;
 
-                                // 同上：只記真的寫進去的
-                                if (inserted > 0)
-                                {
-                                    await WriteRoleFunDataLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
-                                        row.FunId, row.SubSys, dataType, LogMarkInsert, loginUserId);
-                                }
+                            if (inserted > 0)
+                            {
+                                await WriteRoleFunDataLog(conn, tran, apId, roleType, row.OuId, row.RoleId,
+                                    row.FunId, row.SubSys, dataType, LogMarkInsert, loginUserId);
                             }
                         }
                     }
                 });
 
                 _logger.LogInformation(
-                    "ImportRolePermissions 完成。ApId={ApId}, ImportType={ImportType}, 資料列={RowCount}, 實際寫入={Affected}",
-                    apId, importType, rows.Count, affected);
+                    "ImportRolePermissions 完成。ApId={ApId}, 功能={Fun}, 按鈕={Btn}, 資料={Data}, 實際寫入={Affected}",
+                    apId, funRows.Count, btnRows.Count, dataRows.Count, affected);
 
                 return affected;
             }

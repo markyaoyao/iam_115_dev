@@ -892,22 +892,24 @@ export const iamnc1031 = {
     );
   },
 
-  // 匯入角色權限。formData 需帶 SystemId / FileName / FileContent / ImportType
-  // ImportType: 'BUTTON'=按鈕功能設定、'DATA'=資料權限設定
+  // 匯入角色權限。formData 需帶 SystemId / FileName / FileContent
+  // 檔案是單一 xlsx，三個工作表分別對應功能授權、按鈕權限、資料權限
   importRolePermissions: async (formData) => {
     return await serverApi.Post(`${prefix}/IAMNC1031N01/rolefunction/permissions/import`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     });
   },
 
-  // 取得系統別清單。依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述
-  // 「系統別=ICMCO_CODE(PXX,986)」，系統別與功能無關，是一份共用代碼
-  getDataSubSystems: async () => {
-    return await serverApi.Post(
-      `${prefix}/IAMNC1031N01/rolefunction/dataPermissions/subSystems`,
-      {}
-    );
-  },
+  // 【停用】資料權限設定改以功能代號導覽後不再需要系統別清單。
+  // 詳見後端 IAMNC1031N01Repository.GetDataSubSystems 的停用說明。
+  // // 取得系統別清單。依規格書 IAMCO_FUN.DATA_SOURCE 的資料描述
+  // // 「系統別=ICMCO_CODE(PXX,986)」，系統別與功能無關，是一份共用代碼
+  // getDataSubSystems: async () => {
+  //   return await serverApi.Post(
+  //     `${prefix}/IAMNC1031N01/rolefunction/dataPermissions/subSystems`,
+  //     {}
+  //   );
+  // },
 
   // 更新某支功能的資料功能權限
   updateFunctionDataPermissions: async (query) => {

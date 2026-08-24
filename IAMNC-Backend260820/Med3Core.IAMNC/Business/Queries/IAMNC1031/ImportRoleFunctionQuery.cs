@@ -21,11 +21,7 @@
         /// 客戶端 IP 位址
         /// </summary>
         public string? ClientIpAddr { get; set; }
-        /// <summary>
-        /// 匯入種類：BUTTON=按鈕功能設定、DATA=資料權限設定。
-        /// 兩種格式的欄位與寫入的資料表都不同，由畫面明示，不用欄位數去猜。
-        /// 未指定時視為 BUTTON。
-        /// </summary>
-        public string? ImportType { get; set; }
+        // 匯入種類已不需要：改為單一 xlsx、三個工作表一次匯入，
+        // 哪張表對應哪張資料表由工作表順序與標題列決定。
     }
 }

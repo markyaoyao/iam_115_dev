@@ -16,22 +16,19 @@
               </div>
             </div>
           </BaseCol>
-          <!-- 匯入種類。兩種格式的欄位不同，由使用者明示，
-               不用欄位數去猜要匯入什麼 -->
+          <!-- 範本下載。一個檔案三個工作表，分別是功能授權、按鈕權限、資料權限，
+               不需要讓使用者選「這次要匯哪一種」。 -->
           <BaseCol :span="24">
             <div class="responsive-form single-column">
               <div class="form-pair">
-                <label class="pair-label is-required"> 匯入種類 </label>
-                <div class="d-flex gap-4 align-items-center flex-wrap">
-                  <BFormRadioGroup
-                    v-model="formData.importType"
-                    :options="importTypeOptions"
-                    name="importType"
-                    :disabled="uploading"
-                  />
+                <label class="pair-label"> 匯入範本 </label>
+                <div class="d-flex gap-3 align-items-center flex-wrap">
                   <a :href="sampleFileUrl" :download="sampleFileName" class="small">
                     <i class="bi bi-download me-1" />下載範本
                   </a>
+                  <small class="text-muted">
+                    三個工作表依序為：角色對應功能、角色按鈕功能、角色資料權限
+                  </small>
                 </div>
               </div>
             </div>
@@ -47,7 +44,7 @@
                   <input
                     ref="fileInput"
                     type="file"
-                    accept=".csv"
+                    accept=".xlsx"
                     style="display: none"
                     @change="onFileChange"
                   />
@@ -156,32 +153,32 @@
 
 <script setup>
 /**
- * IAMNC1031S02 - 角色功能對照 CSV 匯入頁面
+ * IAMNC1031S02 - 角色功能對照匯入頁面
  *
- * 實現邏輯（參照 VB 版本 IAMI1031S01.aspx.vb）：
- * 1. 選擇系統時，載入全角色清單和全功能清單到本地（作為驗證參考資料）
- * 2. 選擇 CSV 檔案
- * 3. 點擊「確定」時：
- *    - 前端讀取 CSV 內容
- *    - 逐行驗證資料（系統、角色、功能、權限等）
- *    - 一旦發現錯誤，立即顯示並中斷
- *    - 所有驗證通過後，才送到後端執行匯入
+ * 流程：
+ * 1. 選擇系統
+ * 2. 選擇匯入檔（單一 xlsx，三個工作表）
+ * 3. 點「確定」上傳，後端一次驗完整份檔案並回傳所有問題
  *
- * 驗證項目：
- * - CSV 格式（欄位數）
- * - 系統代碼（必填、正確性）
- * - 角色代碼（必填、存在性）
- * - 功能代碼（必填、存在性）
- * - 權限限制（分區/本部人員）
- * - 業務邏輯（同一角色不可同時選取 H 和 B）
+ * 三個工作表依序對應三張權限表：
+ *   第 1 張 角色對應功能  → IAMCO_ROLE_FUN
+ *   第 2 張 角色按鈕功能  → IAMCO_ROLE_FUN_BTN
+ *   第 3 張 角色資料權限  → IAMCO_ROLE_FUN_DATA
+ *
+ * 驗證全部在後端：
+ *   前端不再自行逐列檢查。原本前後端各有一套規則且對不起來
+ *   （前端只看 3 欄、後端要 4 欄，格式正確的檔案會在前端過關、到後端才失敗），
+ *   而且驗證需要的角色與功能清單本來就在後端。
+ *
+ * 全有全無：任一筆不通過就完全不寫入，不會有部分匯入。
  */
-import { ref, computed, onMounted, onActivated } from 'vue';
+import { ref, onMounted, onActivated } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAlertStore } from '@/stores/alertStore';
 import { useSystemStore } from '@/stores/systemStore';
 import { authContext } from '@/stores/auth';
 import { iamnc1031 } from '@/api/modules/request';
-import { BButton, BFormRadioGroup } from 'bootstrap-vue-next';
+import { BButton } from 'bootstrap-vue-next';
 import BaseSelect from '@/components/common/Form/BaseSelect.vue';
 import { usePageButtonPermission } from '@/composables/usePageButtonPermission.js';
 
@@ -205,25 +202,14 @@ const importResult = ref(null);
 // 快速查詢用 Map（效能優化：將 O(n) 查詢降為 O(1)）
 
 const formData = ref({
-  systemId: '',
-  // 匯入種類。預設按鈕功能設定——資料權限必須建立在既有的功能授權之上，
-  // 實務上一定是先匯按鈕、再匯資料
-  importType: 'BUTTON'
+  systemId: ''
 });
 
-const importTypeOptions = [
-  { value: 'BUTTON', text: '按鈕功能設定' },
-  { value: 'DATA', text: '資料權限設定' }
-];
-
-// 範本檔放在 public/ExcelSample/，與 1020、1030 的匯入範本同一個位置
-const sampleFileName = computed(() =>
-  formData.value.importType === 'DATA'
-    ? '1031_角色資料權限匯入.csv'
-    : '1031_角色按鈕功能匯入.csv'
-);
-
-const sampleFileUrl = computed(() => `/ExcelSample/${sampleFileName.value}`);
+// 範本檔放在 public/ExcelSample/，與 1020、1030 的匯入範本同一個位置。
+// 一個 xlsx 裡三個工作表，三張表一次匯入、同一個交易，
+// 所以不再需要讓使用者選「這次要匯哪一種」。
+const sampleFileName = '1031_角色功能匯入.xlsx';
+const sampleFileUrl = `/ExcelSample/${sampleFileName}`;
 
 
 
@@ -276,8 +262,8 @@ const onFileChange = (event) => {
     selectedFileName.value = files[0].name;
 
     // 驗證文件類型
-    if (!selectedFile.value.name.toLowerCase().endsWith('.csv')) {
-      alertStore.show('請選擇 CSV 格式的檔案', 'warning');
+    if (!selectedFile.value.name.toLowerCase().endsWith('.xlsx')) {
+      alertStore.show('請選擇 Excel 檔（.xlsx）', 'warning');
       selectedFile.value = null;
       selectedFileName.value = '';
       if (fileInput.value) {
@@ -304,7 +290,7 @@ const onConfirm = async () => {
   }
 
   if (!selectedFile.value) {
-    alertStore.show('請選擇CSV檔', 'warning');
+    alertStore.show('請選擇匯入檔', 'warning');
     return;
   }
 
@@ -314,7 +300,6 @@ const onConfirm = async () => {
   try {
     const payload = new FormData();
     payload.append('SystemId', formData.value.systemId);
-    payload.append('ImportType', formData.value.importType);
     payload.append('FileName', selectedFileName.value);
     payload.append('FileContent', selectedFile.value);
     payload.append('ClientIpAddr', authContext.clientIp || '');
